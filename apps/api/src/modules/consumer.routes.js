@@ -418,6 +418,7 @@ consumerRouter.get('/devices', requireConsumer, async (req, res) => {
     `SELECT r.id AS registration_id, r.status, r.acquired_at, r.released_at, r.purchase_place, r.merchant_name,
             r.receipt_number, r.receipt_key, r.box_photo_key, r.account_email, r.subscription_expires_at, r.setup_paid_at,
             COALESCE(r.setup_paid_fcfa, 0) AS setup_paid_fcfa, r.setup_first_payment_at, r.purchase_price,
+            r.acquisition, r.holder_photo_key,
             d.id AS device_id, d.device_type, d.imei1, d.imei2, d.serial_number, d.status AS device_status, d.color, d.storage_gb,
             COALESCE(b.name, d.brand_label) AS brand, COALESCE(m.name, d.model_label) AS model
      FROM device_registrations r
@@ -450,13 +451,21 @@ consumerRouter.post(
         receipt_number: z.string().trim().max(60).optional().nullable(),
         receipt_key: z.string().max(200).optional().nullable(),
         box_photo_key: z.string().max(200).optional().nullable(),
-        account_email: zOptionalEmail
+        account_email: zOptionalEmail,
+        // Statut d'acquisition : 'recent' (achat récent, reçu disponible) ou 'old'
+        // (acquis il y a longtemps : on demande une photo du détenteur à la place).
+        acquisition: z.enum(['recent', 'old']).default('recent'),
+        holder_photo_key: z.string().max(200).optional().nullable()
       })
       .superRefine((v, ctx) => {
         if (v.device_type === 'phone') {
           if (!v.imei1) ctx.addIssue({ code: 'custom', path: ['imei1'], message: 'IMEI requis pour un téléphone' });
         } else if (!v.serial_number || !v.serial_number.trim()) {
           ctx.addIssue({ code: 'custom', path: ['serial_number'], message: 'Numéro de série requis pour cet appareil' });
+        }
+        // Appareil ancien : la photo du détenteur remplace le reçu comme preuve de possession.
+        if (v.acquisition === 'old' && !v.holder_photo_key) {
+          ctx.addIssue({ code: 'custom', path: ['holder_photo_key'], message: 'Photo du détenteur requise pour un appareil acquis il y a longtemps' });
         }
       })
   }),
@@ -466,7 +475,7 @@ consumerRouter.post(
     const serial = isPhone ? null : b.serial_number.trim();
     const subject = isPhone ? 'Ce téléphone' : 'Cet appareil';
     const prefix = `consumer-docs/${req.auth.sub}/`;
-    for (const key of [b.receipt_key, b.box_photo_key]) {
+    for (const key of [b.receipt_key, b.box_photo_key, b.holder_photo_key]) {
       if (key && !key.startsWith(prefix)) throw badRequest('INVALID_DOCUMENT', 'Pièce jointe invalide');
     }
     const result = await withTransaction(async (c) => {
@@ -501,9 +510,9 @@ consumerRouter.post(
         );
       }
       const reg = await c.query(
-        `INSERT INTO device_registrations (device_id, consumer_id, purchase_place, purchase_price, merchant_name, receipt_number, receipt_key, box_photo_key, account_email)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
-        [device.id, req.auth.sub, b.purchase_place ?? null, b.purchase_price ?? null, b.merchant_name ?? null, b.receipt_number ?? null, b.receipt_key ?? null, b.box_photo_key ?? null, b.account_email ?? null]
+        `INSERT INTO device_registrations (device_id, consumer_id, purchase_place, purchase_price, merchant_name, receipt_number, receipt_key, box_photo_key, account_email, acquisition, holder_photo_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+        [device.id, req.auth.sub, b.purchase_place ?? null, b.purchase_price ?? null, b.merchant_name ?? null, b.receipt_number ?? null, b.receipt_key ?? null, b.box_photo_key ?? null, b.account_email ?? null, b.acquisition, b.holder_photo_key ?? null]
       );
       return reg.rows[0].id;
     });

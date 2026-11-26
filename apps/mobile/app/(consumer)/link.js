@@ -28,8 +28,11 @@ export default function LinkDevice() {
   const [serial, setSerial] = useState('');
   const [device, setDevice] = useState({ brand_id: undefined, model_id: undefined, model_label: undefined });
   const [freeDevice, setFreeDevice] = useState({ brand_label: '', model_label: '' });
-  const [f, setF] = useState({ account_email: '', purchase_place: '', purchase_price: '', merchant_name: '', receipt_number: '', receipt_key: null, box_photo_key: null });
+  const [f, setF] = useState({ account_email: '', purchase_place: '', purchase_price: '', merchant_name: '', receipt_number: '', receipt_key: null, box_photo_key: null, holder_photo_key: null });
   const set = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
+  // Statut d'acquisition : 'recent' (reçu disponible) ou 'old' (acquis il y a longtemps → photo du détenteur).
+  const [acquisition, setAcquisition] = useState('recent');
+  const isOld = acquisition === 'old';
 
   const idReady = isPhone ? isValidImei(imei) : serial.trim().length >= 3;
 
@@ -63,7 +66,9 @@ export default function LinkDevice() {
         merchant_name: f.merchant_name || undefined,
         receipt_number: f.receipt_number || undefined,
         receipt_key: f.receipt_key || undefined,
-        box_photo_key: f.box_photo_key || undefined
+        box_photo_key: f.box_photo_key || undefined,
+        acquisition,
+        holder_photo_key: f.holder_photo_key || undefined
       }),
     onSuccess: async ({ registration_id }) => {
       await qc.invalidateQueries({ queryKey: ['consumer', 'devices'] });
@@ -78,7 +83,9 @@ export default function LinkDevice() {
     : isPhone
       ? device.brand_id && (device.model_id || (device.model_label && device.model_label.trim()))
       : freeDevice.brand_label.trim() && freeDevice.model_label.trim();
-  const canSubmit = r?.can_register && detailsOk && !register.isPending;
+  // Appareil ancien : la photo du détenteur est obligatoire (le reçu/marchand ne bloquent pas).
+  const holderOk = !isOld || Boolean(f.holder_photo_key);
+  const canSubmit = r?.can_register && detailsOk && holderOk && !register.isPending;
 
   const ceNoun = isPhone ? 'ce téléphone' : 'cet appareil';
 
@@ -176,11 +183,42 @@ export default function LinkDevice() {
           </Card>
 
           <Card>
-            <Muted>Preuve d’achat (recommandé)</Muted>
+            <Muted>Depuis quand possédez-vous {ceNoun} ?</Muted>
+            <Segmented
+              value={acquisition}
+              onChange={setAcquisition}
+              options={[
+                { value: 'recent', label: 'Acquis récemment' },
+                { value: 'old', label: 'Depuis longtemps' }
+              ]}
+            />
+            <Muted style={{ color: colors.ink3 }}>
+              {isOld
+                ? 'Pas de reçu ? Une photo de vous (le détenteur) suffit comme preuve de possession.'
+                : 'Renseignez votre preuve d’achat ci-dessous (reçu, marchand…).'}
+            </Muted>
+          </Card>
+
+          {isOld ? (
+            <Card>
+              <Muted>Photo du détenteur (obligatoire)</Muted>
+              <Muted style={{ color: colors.ink3 }}>Prenez un selfie, ou choisissez une photo de vous dans la galerie. Elle prouve que vous détenez l’appareil.</Muted>
+              <IdPhotoField
+                label="Photo du détenteur (selfie ou galerie)"
+                uploadedKey={f.holder_photo_key}
+                onUploaded={set('holder_photo_key')}
+                uploader={api.uploadConsumerDoc}
+                aspectRatio={1}
+              />
+            </Card>
+          ) : null}
+
+          <Card>
+            <Muted>Preuve d’achat ({isOld ? 'facultatif' : 'recommandé'})</Muted>
             <Input label={`Lieu d’achat de l’appareil`} value={f.purchase_place} onChangeText={set('purchase_place')} placeholder="Ex. Marché d’Adjamé, Abidjan" />
             <Input label="Prix d’achat (FCFA)" value={f.purchase_price} onChangeText={(t) => set('purchase_price')(t.replace(/\D/g, ''))} keyboardType="number-pad" placeholder="Ex. 85000" />
-            <Input label="Nom du marchand" value={f.merchant_name} onChangeText={set('merchant_name')} placeholder="Nom de la boutique" />
-            <Input label="Numéro du reçu d’achat" value={f.receipt_number} onChangeText={set('receipt_number')} />
+            <Input label={`Nom du marchand${isOld ? ' (facultatif)' : ''}`} value={f.merchant_name} onChangeText={set('merchant_name')} placeholder="Nom de la boutique" />
+            <Input label={`Numéro du reçu d’achat${isOld ? ' (facultatif)' : ''}`} value={f.receipt_number} onChangeText={set('receipt_number')} />
             <View style={{ flexDirection: 'row', gap: 12 }}>
               <IdPhotoField label="Photo du reçu" uploadedKey={f.receipt_key} onUploaded={set('receipt_key')} uploader={api.uploadConsumerDoc} aspectRatio={0.75} />
               <IdPhotoField label="Photo du carton" uploadedKey={f.box_photo_key} onUploaded={set('box_photo_key')} uploader={api.uploadConsumerDoc} aspectRatio={0.75} />
