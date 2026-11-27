@@ -243,7 +243,7 @@ export function App() {
           </nav>
         </div>
         <p className="footer-fine">{t.footer.fine}</p>
-        <p className="footer-copy">© {new Date().getFullYear()} gaRAN · ORZAYAH</p>
+        <p className="footer-copy">© {new Date().getFullYear()} gaRAN · NEXUS TECHNOLOGY · <a href="mailto:info@garan.solutions">info@garan.solutions</a></p>
       </footer>
 
       {modal ? <RequestModal kind={modal.kind} initial={modal.initial} t={t} onClose={() => setModal(null)} /> : null}
