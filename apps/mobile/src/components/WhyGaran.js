@@ -1,13 +1,22 @@
 ﻿import { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { Button, Card, Muted, Screen, Segmented } from './ui';
-import { colors, radius } from '../lib/theme';
+import { colors, radius, shadow } from '../lib/theme';
 import { FindMyPhone } from './FindMyPhone';
 
 /* ----------------------------- Contenus ----------------------------- */
 
 const CONSUMER = {
   tagline: 'Protégez votre téléphone contre le vol et la perte — et prouvez qu’il est à vous.',
+  eyebrow: 'Sécurité téléphone',
+  headline: 'Un téléphone volé ou perdu disparaît en quelques heures — avec vos données et votre argent.',
+  promise:
+    'Sans preuve, impossible de récupérer son bien ni de démontrer qu’il vous appartient — face à la police comme à un acheteur. gaRAN relie votre téléphone à votre identité et vous délivre un certificat de propriété opposable.',
+  heroPoints: [
+    ['📜', 'Certificat de propriété : prouvez à tout moment que l’appareil est à vous.'],
+    ['🔍', 'En cas de vol ou de perte, signalez-le en 1 clic : traçable, invendable, et guidé pour le retrouver vite.'],
+    ['🔧', 'Jusqu’à −40 % sur vos réparations chez nos partenaires.']
+  ],
   problem:
     'En Côte d’Ivoire et en Afrique de l’Ouest, le vol de téléphones est fréquent et souvent violent. Un appareil volé est revendu en quelques heures et devient presque impossible à retrouver.',
   risks: [
@@ -31,6 +40,15 @@ const CONSUMER = {
 
 const MERCHANT = {
   tagline: 'Évitez le piège du téléphone volé, protégez votre commerce et gagnez la confiance de vos clients.',
+  eyebrow: 'Outil pro revendeurs',
+  headline: 'Ne rachetez plus jamais un téléphone volé sans le savoir.',
+  promise:
+    'Un seul recel peut coûter une saisie, un litige et votre réputation. gaRAN documente votre bonne foi et sécurise chaque opération de votre commerce.',
+  heroPoints: [
+    ['🔍', 'Vérifiez chaque IMEI avant d’acheter : refusez les appareils signalés.'],
+    ['🔒', 'Registre horodaté et inviolable de toutes vos opérations.'],
+    ['🛍️', 'Vitrine en ligne et reçus pro à code-barres IMEI.']
+  ],
   problem:
     'La police criminelle (PLCC) traque activement le trafic de téléphones volés : une seule affaire récente a mené à la saisie de 115 téléphones et 180 millions FCFA. Un revendeur mal outillé est exposé.',
   risks: [
@@ -82,8 +100,19 @@ export function WhyGaran({ role = 'consumer', lockRole = false, onSubscribe }) {
   return (
     <Screen>
       <View style={st.hero}>
-        <Text style={st.heroTitle}>Pourquoi gaRAN ?</Text>
-        <Text style={st.heroTag}>{c.tagline}</Text>
+        <Text style={st.heroEyebrow}>{c.eyebrow} · gaRAN</Text>
+        <Text style={st.heroTitle}>{c.headline}</Text>
+        <Text style={st.heroPromise}>{c.promise}</Text>
+        <View style={st.heroPoints}>
+          {c.heroPoints.map((p) => (
+            <View key={p[1]} style={st.heroPoint}>
+              <Text style={st.heroPointIcon}>{p[0]}</Text>
+              <Text style={st.heroPointText}>{p[1]}</Text>
+            </View>
+          ))}
+        </View>
+        <Button title={c.cta} onPress={subscribe} />
+        <Text style={st.heroFoot}>Activation en quelques minutes · Paiement mobile sécurisé</Text>
       </View>
 
       {!lockRole ? (
@@ -122,9 +151,15 @@ export function WhyGaran({ role = 'consumer', lockRole = false, onSubscribe }) {
 }
 
 const st = StyleSheet.create({
-  hero: { alignItems: 'center', gap: 4, paddingVertical: 4 },
-  heroTitle: { fontSize: 26, fontWeight: '900', color: colors.ink },
-  heroTag: { fontSize: 14, color: colors.ink2, textAlign: 'center' },
+  hero: { backgroundColor: colors.forest, borderRadius: radius.lg, padding: 22, gap: 12, ...shadow.hero },
+  heroEyebrow: { color: colors.green, fontWeight: '800', fontSize: 12, textTransform: 'uppercase', letterSpacing: 1 },
+  heroTitle: { fontSize: 23, fontWeight: '900', color: '#fff', lineHeight: 29 },
+  heroPromise: { fontSize: 13.5, color: '#CDE8DC', lineHeight: 20 },
+  heroPoints: { gap: 10, marginTop: 2 },
+  heroPoint: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  heroPointIcon: { fontSize: 18, lineHeight: 20 },
+  heroPointText: { flex: 1, color: '#EAF7F0', fontSize: 13.5, fontWeight: '600', lineHeight: 19 },
+  heroFoot: { color: colors.green, fontSize: 11.5, fontWeight: '700', textAlign: 'center' },
   section: { fontSize: 13, fontWeight: '800', color: colors.ink2, marginTop: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
   sectionLabel: { fontSize: 12, fontWeight: '800', color: colors.blood, textTransform: 'uppercase', letterSpacing: 0.5 },
   problem: { fontSize: 14, color: colors.ink, lineHeight: 20, marginTop: 4 },
