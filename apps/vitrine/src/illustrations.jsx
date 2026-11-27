@@ -69,12 +69,12 @@ export function Icon({ name, size = 28 }) {
   }
 }
 
-/** Composition du hero : smartphone + bouclier de validation + ondes de traçage. */
+/** Composition du hero : ordinateur portable + smartphone, bouclier de validation, ondes de traçage. */
 export function HeroArt() {
   return (
-    <svg className="hero-art" viewBox="0 0 420 420" fill="none" aria-hidden="true">
+    <svg className="hero-art" viewBox="0 0 440 400" fill="none" aria-hidden="true">
       <defs>
-        <linearGradient id="g-phone" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id="g-dev" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#123a2b" />
           <stop offset="1" stopColor="#0a251a" />
         </linearGradient>
@@ -83,28 +83,65 @@ export function HeroArt() {
           <stop offset="1" stopColor="#009E5C" />
         </linearGradient>
       </defs>
-      {/* ondes */}
-      <circle className="wave w1" cx="210" cy="210" r="150" stroke="#00C271" strokeOpacity="0.25" strokeWidth="2" />
-      <circle className="wave w2" cx="210" cy="210" r="188" stroke="#00C271" strokeOpacity="0.15" strokeWidth="2" />
-      {/* téléphone */}
+      {/* ondes de traçage réseau */}
+      <circle className="wave w1" cx="210" cy="190" r="150" stroke="#00C271" strokeOpacity="0.22" strokeWidth="2" />
+      <circle className="wave w2" cx="210" cy="190" r="190" stroke="#00C271" strokeOpacity="0.13" strokeWidth="2" />
+
       <g className="float">
-        <rect x="140" y="80" width="140" height="260" rx="26" fill="url(#g-phone)" stroke="#1d5a42" strokeWidth="2" />
-        <rect x="156" y="104" width="108" height="150" rx="12" fill="#0e3325" />
-        <rect x="188" y="92" width="44" height="6" rx="3" fill="#1d5a42" />
-        {/* lignes écran */}
-        <rect x="170" y="270" width="80" height="8" rx="4" fill="#1d5a42" />
-        <rect x="170" y="288" width="54" height="8" rx="4" fill="#1d5a42" />
-        {/* bouclier central */}
-        <g transform="translate(210 176)">
-          <path d="M0 -46l34 12v22c0 22-14.6 39-34 44-19.4-5-34-22-34-44v-22L0 -46z" fill="url(#g-shield)" />
-          <path d="M-15 2l10 10L18 -11" stroke="#06241a" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        {/* ordinateur portable */}
+        <rect x="96" y="70" width="228" height="150" rx="14" fill="url(#g-dev)" stroke="#1d5a42" strokeWidth="2" />
+        <rect x="110" y="84" width="200" height="122" rx="8" fill="#0e3325" />
+        <path d="M70 232 L350 232 L372 262 L48 262 Z" fill="#12402f" stroke="#1d5a42" strokeWidth="2" strokeLinejoin="round" />
+        <rect x="188" y="240" width="44" height="7" rx="3.5" fill="#1d5a42" />
+        <g transform="translate(210 145)">
+          <path d="M0 -42l31 11v20c0 20-13.3 35.6-31 40-17.7-4.4-31-20-31-40v-20L0 -42z" fill="url(#g-shield)" />
+          <path d="M-14 2l9 9L16 -10" stroke="#06241a" strokeWidth="5.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        </g>
+        {/* smartphone au premier plan */}
+        <rect x="300" y="196" width="86" height="162" rx="18" fill="url(#g-dev)" stroke="#1d5a42" strokeWidth="2" />
+        <rect x="311" y="214" width="64" height="112" rx="9" fill="#0e3325" />
+        <rect x="333" y="205" width="20" height="4" rx="2" fill="#1d5a42" />
+        <rect x="322" y="336" width="42" height="7" rx="3.5" fill="#1d5a42" />
+        <g transform="translate(343 262)">
+          <path d="M0 -26l19 7v13c0 12-8 21.5-19 24-11-2.5-19-12-19-24v-13L0 -26z" fill="url(#g-shield)" />
+          <path d="M-8 1l5 5 9-9" stroke="#06241a" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </g>
       </g>
+
       {/* pastille de localisation */}
       <g className="pin">
-        <circle cx="318" cy="120" r="26" fill="#00C271" />
-        <path d="M318 108a8 8 0 0 0-8 8c0 5.5 8 14 8 14s8-8.5 8-14a8 8 0 0 0-8-8z" fill="#06241a" />
-        <circle cx="318" cy="116" r="2.6" fill="#00C271" />
+        <circle cx="96" cy="96" r="26" fill="#00C271" />
+        <path d="M96 84a8 8 0 0 0-8 8c0 5.5 8 14 8 14s8-8.5 8-14a8 8 0 0 0-8-8z" fill="#06241a" />
+        <circle cx="96" cy="92" r="2.6" fill="#00C271" />
+      </g>
+    </svg>
+  );
+}
+
+/* Drapeaux du sélecteur de langue. */
+export function FlagFR({ size = 22 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <clipPath id="clip-fr"><rect width="24" height="24" rx="5" /></clipPath>
+      <g clipPath="url(#clip-fr)">
+        <rect width="8" height="24" fill="#0055A4" />
+        <rect x="8" width="8" height="24" fill="#fff" />
+        <rect x="16" width="8" height="24" fill="#EF4135" />
+      </g>
+    </svg>
+  );
+}
+
+export function FlagGB({ size = 22 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
+      <clipPath id="clip-gb"><rect width="24" height="24" rx="5" /></clipPath>
+      <g clipPath="url(#clip-gb)">
+        <rect width="24" height="24" fill="#012169" />
+        <path d="M0 0l24 24M24 0L0 24" stroke="#fff" strokeWidth="4.8" />
+        <path d="M0 0l24 24M24 0L0 24" stroke="#C8102E" strokeWidth="2.6" />
+        <path d="M12 0v24M0 12h24" stroke="#fff" strokeWidth="7" />
+        <path d="M12 0v24M0 12h24" stroke="#C8102E" strokeWidth="4" />
       </g>
     </svg>
   );

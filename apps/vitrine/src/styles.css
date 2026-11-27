@@ -58,6 +58,11 @@ img, svg { display: block; }
 .nav-links a { transition: color 0.15s ease; }
 .nav-links a:hover { color: var(--green-deep); }
 .nav .btn { margin-left: 8px; }
+.lang { display: flex; align-items: center; gap: 6px; margin-left: 14px; }
+.lang button { border: 0; background: transparent; padding: 4px; border-radius: 8px; cursor: pointer; line-height: 0; opacity: 0.45; transition: opacity 0.15s ease, background 0.15s ease, transform 0.15s ease; }
+.lang button:hover { opacity: 1; transform: translateY(-1px); }
+.lang button.on { opacity: 1; background: rgba(255, 255, 255, 0.16); }
+.nav.scrolled .lang button.on { background: rgba(0, 194, 113, 0.16); }
 
 /* ---------- Hero ---------- */
 .hero { position: relative; color: #fff; overflow: hidden; padding: 60px max(16px, (100vw - var(--maxw)) / 2) 0; }
@@ -84,10 +89,10 @@ img, svg { display: block; }
 .trust { margin-top: 16px; font-size: 0.86rem; color: #9ff3cf; font-weight: 600; }
 .hero-visual { position: relative; z-index: 2; display: flex; justify-content: center; }
 .hero-art { width: 100%; max-width: 420px; }
-.hero-art .float { transform-origin: 210px 210px; animation: floaty 5s ease-in-out infinite; }
+.hero-art .float { transform-origin: 210px 190px; animation: floaty 5s ease-in-out infinite; }
 @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
 .hero-art .pin { animation: floaty 4s ease-in-out infinite 0.6s; }
-.hero-art .wave { transform-origin: 210px 210px; animation: pulse 4s ease-out infinite; }
+.hero-art .wave { transform-origin: 210px 190px; animation: pulse 4s ease-out infinite; }
 .hero-art .w2 { animation-delay: 1.2s; }
 @keyframes pulse { 0% { transform: scale(0.75); opacity: 0.6; } 70% { opacity: 0; } 100% { transform: scale(1.1); opacity: 0; } }
 
@@ -211,6 +216,7 @@ img, svg { display: block; }
   .hero-inner { grid-template-columns: 1fr; }
   .hero-visual { order: -1; max-width: 320px; margin: 0 auto; }
   .nav-links { display: none; }
+  .lang { margin-left: auto; }
   .cards3, .cards2, .steps, .pricing { grid-template-columns: 1fr; }
   .pricing { max-width: 440px; margin: 0 auto; }
   .plan.featured { transform: none; }

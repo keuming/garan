@@ -2,24 +2,8 @@ import { useEffect, useState } from 'react';
 import { submitSiteRequest } from './api.js';
 import { Icon } from './illustrations.jsx';
 
-const TITLES = {
-  subscription: 'Souscrire à gaRAN',
-  theft_loss: 'Déclarer un vol ou une perte',
-  fault: 'Déclarer une panne'
-};
-const INTROS = {
-  subscription: "Laissez vos coordonnées : l'équipe gaRAN vous rappelle pour activer votre protection.",
-  theft_loss: "Signalez votre appareil. Indiquez son IMEI ou son numéro de série pour accélérer le traitement.",
-  fault: "Décrivez la panne : nous vous orientons vers un réparateur partenaire gaRAN."
-};
-const DEVICE_TYPES = [
-  { value: 'phone', label: 'Téléphone' },
-  { value: 'computer', label: 'Ordinateur' },
-  { value: 'tablet', label: 'Tablette' },
-  { value: 'other', label: 'Autre' }
-];
-
-export function RequestModal({ kind, initial, onClose }) {
+export function RequestModal({ kind, initial, t, onClose }) {
+  const m = t.modal;
   const [form, setForm] = useState({
     profile: initial?.profile || 'consumer',
     incident: 'stolen',
@@ -51,11 +35,10 @@ export function RequestModal({ kind, initial, onClose }) {
   }, [onClose]);
 
   function validate() {
-    if (!form.full_name.trim()) return 'Votre nom est requis.';
-    if (!form.phone.trim()) return 'Votre numéro de téléphone est requis.';
-    if (kind === 'theft_loss' && !form.imei.trim() && !form.serial_number.trim())
-      return "Indiquez l'IMEI (composez *#06#) ou le numéro de série.";
-    if (kind === 'fault' && !form.message.trim()) return 'Décrivez la panne rencontrée.';
+    if (!form.full_name.trim()) return m.errors.name;
+    if (!form.phone.trim()) return m.errors.phone;
+    if (kind === 'theft_loss' && !form.imei.trim() && !form.serial_number.trim()) return m.errors.idserial;
+    if (kind === 'fault' && !form.message.trim()) return m.errors.fault;
     return null;
   }
 
@@ -83,45 +66,47 @@ export function RequestModal({ kind, initial, onClose }) {
       const res = await submitSiteRequest(payload);
       setDone(res);
     } catch (err) {
-      setError(err.message || 'Envoi impossible. Vérifiez votre connexion et réessayez.');
+      setError(err.message || m.errors.generic);
     } finally {
       setPending(false);
     }
   }
 
+  const opt = (label) => `${label} (${m.f.optional})`;
+
   return (
-    <div className="overlay" role="dialog" aria-modal="true" aria-label={TITLES[kind]} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="overlay" role="dialog" aria-modal="true" aria-label={m.titles[kind]} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal">
         <button className="modal-close" type="button" aria-label="Fermer" onClick={onClose}>×</button>
 
         {done ? (
           <div className="modal-done">
             <div className="done-check"><Icon name="certificate" size={34} /></div>
-            <h3>C'est enregistré&nbsp;!</h3>
+            <h3>{m.done.title}</h3>
             <p>{done.message}</p>
-            <p className="ref">Référence&nbsp;: <b>{String(done.reference).slice(0, 8).toUpperCase()}</b></p>
-            <button className="btn primary" type="button" onClick={onClose}>Terminer</button>
+            <p className="ref">{m.done.ref}&nbsp;: <b>{String(done.reference).slice(0, 8).toUpperCase()}</b></p>
+            <button className="btn primary" type="button" onClick={onClose}>{m.done.finish}</button>
           </div>
         ) : (
           <form onSubmit={onSubmit} noValidate>
-            <h3>{TITLES[kind]}</h3>
-            <p className="modal-intro">{INTROS[kind]}</p>
+            <h3>{m.titles[kind]}</h3>
+            <p className="modal-intro">{m.intros[kind]}</p>
 
             {kind === 'subscription' ? (
-              <div className="seg" role="radiogroup" aria-label="Profil">
-                {[{ v: 'consumer', l: 'Je suis un particulier' }, { v: 'merchant', l: 'Je suis un marchand' }].map((o) => (
-                  <button key={o.v} type="button" className={form.profile === o.v ? 'on' : ''} onClick={() => setForm((p) => ({ ...p, profile: o.v }))}>
-                    {o.l}
+              <div className="seg" role="radiogroup" aria-label={m.f.device_type}>
+                {['consumer', 'merchant'].map((v) => (
+                  <button key={v} type="button" className={form.profile === v ? 'on' : ''} onClick={() => setForm((p) => ({ ...p, profile: v }))}>
+                    {m.profiles[v]}
                   </button>
                 ))}
               </div>
             ) : null}
 
             {kind === 'theft_loss' ? (
-              <div className="seg" role="radiogroup" aria-label="Type d'incident">
-                {[{ v: 'stolen', l: 'Vol' }, { v: 'lost', l: 'Perte' }].map((o) => (
-                  <button key={o.v} type="button" className={form.incident === o.v ? 'on' : ''} onClick={() => setForm((p) => ({ ...p, incident: o.v }))}>
-                    {o.l}
+              <div className="seg" role="radiogroup">
+                {['stolen', 'lost'].map((v) => (
+                  <button key={v} type="button" className={form.incident === v ? 'on' : ''} onClick={() => setForm((p) => ({ ...p, incident: v }))}>
+                    {m.incidents[v]}
                   </button>
                 ))}
               </div>
@@ -129,54 +114,54 @@ export function RequestModal({ kind, initial, onClose }) {
 
             <div className="grid2">
               <label className="field">
-                <span>Nom et prénoms *</span>
+                <span>{m.f.full_name} *</span>
                 <input value={form.full_name} onChange={set('full_name')} autoComplete="name" required />
               </label>
               <label className="field">
-                <span>Téléphone *</span>
-                <input value={form.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel" placeholder="Ex. 0700000000" required />
+                <span>{m.f.phone} *</span>
+                <input value={form.phone} onChange={set('phone')} inputMode="tel" autoComplete="tel" placeholder={m.f.phonePlaceholder} required />
               </label>
               <label className="field">
-                <span>E-mail</span>
-                <input value={form.email} onChange={set('email')} type="email" inputMode="email" autoComplete="email" placeholder="facultatif" />
+                <span>{m.f.email}</span>
+                <input value={form.email} onChange={set('email')} type="email" inputMode="email" autoComplete="email" placeholder={m.f.optional} />
               </label>
               <label className="field">
-                <span>Ville / quartier</span>
-                <input value={form.city} onChange={set('city')} placeholder="facultatif" />
+                <span>{m.f.city}</span>
+                <input value={form.city} onChange={set('city')} placeholder={m.f.optional} />
               </label>
             </div>
 
             {kind !== 'subscription' ? (
               <>
                 <label className="field">
-                  <span>Type d'appareil</span>
+                  <span>{m.f.device_type}</span>
                   <select value={form.device_type} onChange={set('device_type')}>
-                    {DEVICE_TYPES.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+                    {m.deviceTypes.map((d) => <option key={d.value} value={d.value}>{d.label}</option>)}
                   </select>
                 </label>
                 <div className="grid2">
                   <label className="field">
-                    <span>Marque</span>
-                    <input value={form.brand} onChange={set('brand')} placeholder="Ex. Samsung, Apple…" />
+                    <span>{m.f.brand}</span>
+                    <input value={form.brand} onChange={set('brand')} placeholder={m.f.brandPlaceholder} />
                   </label>
                   <label className="field">
-                    <span>Modèle</span>
-                    <input value={form.model} onChange={set('model')} placeholder="Ex. Galaxy A14" />
+                    <span>{m.f.model}</span>
+                    <input value={form.model} onChange={set('model')} placeholder={m.f.modelPlaceholder} />
                   </label>
                   {form.device_type === 'phone' ? (
                     <label className="field">
-                      <span>IMEI {kind === 'theft_loss' ? '*' : ''}</span>
-                      <input value={form.imei} onChange={set('imei')} inputMode="numeric" placeholder="Composez *#06#" />
+                      <span>{m.f.imei} {kind === 'theft_loss' ? '*' : ''}</span>
+                      <input value={form.imei} onChange={set('imei')} inputMode="numeric" placeholder={m.f.imeiPlaceholder} />
                     </label>
                   ) : (
                     <label className="field">
-                      <span>Numéro de série {kind === 'theft_loss' ? '*' : ''}</span>
-                      <input value={form.serial_number} onChange={set('serial_number')} placeholder="Sous l'appareil / réglages" />
+                      <span>{m.f.serial} {kind === 'theft_loss' ? '*' : ''}</span>
+                      <input value={form.serial_number} onChange={set('serial_number')} placeholder={m.f.serialPlaceholder} />
                     </label>
                   )}
                   {kind === 'theft_loss' ? (
                     <label className="field">
-                      <span>Date de l'incident</span>
+                      <span>{m.f.incident_at}</span>
                       <input value={form.incident_at} onChange={set('incident_at')} type="date" max={new Date().toISOString().slice(0, 10)} />
                     </label>
                   ) : null}
@@ -185,16 +170,16 @@ export function RequestModal({ kind, initial, onClose }) {
             ) : null}
 
             <label className="field">
-              <span>{kind === 'fault' ? 'Décrivez la panne *' : 'Message (facultatif)'}</span>
-              <textarea value={form.message} onChange={set('message')} rows={kind === 'fault' ? 4 : 3} placeholder={kind === 'fault' ? 'Ex. écran cassé, batterie, ne s’allume plus…' : ''} />
+              <span>{kind === 'fault' ? `${m.f.message_fault} *` : m.f.message_opt}</span>
+              <textarea value={form.message} onChange={set('message')} rows={kind === 'fault' ? 4 : 3} placeholder={kind === 'fault' ? m.f.faultPlaceholder : ''} />
             </label>
 
             {error ? <div className="form-error" role="alert">{error}</div> : null}
 
             <button className="btn primary block" type="submit" disabled={pending}>
-              {pending ? 'Envoi…' : 'Envoyer ma demande'}
+              {pending ? m.sending : m.submit}
             </button>
-            <p className="modal-fine">En envoyant, vous acceptez d'être recontacté par l'équipe gaRAN au sujet de votre demande.</p>
+            <p className="modal-fine">{m.fine}</p>
           </form>
         )}
       </div>
