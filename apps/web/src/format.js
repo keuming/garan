@@ -17,12 +17,19 @@ export const LABELS = {
   alertType: { reported_device_attempt: 'Téléphone signalé présenté', ownership_mismatch: 'Vendeur ≠ propriétaire' },
   role: { superadmin: 'Super-admin', admin: 'Administrateur', support: 'Support', police: 'Forces de l’ordre' },
   method: { cash: 'Espèces', mobile_money: 'Mobile Money', bank: 'Virement', other: 'Autre' },
-  docType: { CNI: 'CNI', PASSPORT: 'Passeport', PERMIS: 'Permis', ATTESTATION: 'Attestation', CARTE_CONSULAIRE: 'Carte consulaire', CARTE_SEJOUR: 'Carte de séjour' }
+  docType: { CNI: 'CNI', PASSPORT: 'Passeport', PERMIS: 'Permis', ATTESTATION: 'Attestation', CARTE_CONSULAIRE: 'Carte consulaire', CARTE_SEJOUR: 'Carte de séjour' },
+  siteRequestKind: { subscription: 'Souscription', theft_loss: 'Perte / vol', fault: 'Panne' },
+  siteRequestStatus: { new: 'Nouvelle', in_progress: 'En cours', resolved: 'Résolue', closed: 'Classée' },
+  siteRequestProfile: { consumer: 'Usager', merchant: 'Marchand' },
+  incidentKind: { stolen: 'Vol', lost: 'Perte' },
+  deviceType: { phone: 'Téléphone', computer: 'Ordinateur', tablet: 'Tablette', other: 'Autre appareil' }
 };
 
 export const tone = {
   orgStatus: { trial: 'info', active: 'ok', suspended: 'danger', expired: 'warn' },
   orgType: { merchant: 'muted', super_merchant: 'info' },
   deviceStatus: { active: 'ok', stolen: 'danger', lost: 'warn', blocked: 'danger' },
-  reportStatus: { pending: 'warn', confirmed: 'danger', rejected: 'muted', resolved: 'ok' }
+  reportStatus: { pending: 'warn', confirmed: 'danger', rejected: 'muted', resolved: 'ok' },
+  siteRequestStatus: { new: 'warn', in_progress: 'info', resolved: 'ok', closed: 'muted' },
+  siteRequestKind: { subscription: 'info', theft_loss: 'danger', fault: 'warn' }
 };

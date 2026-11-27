@@ -117,6 +117,7 @@ adminRouter.get('/dashboard', requireAdmin(...ALL), async (_req, res) => {
       (SELECT count(*)::int FROM transactions WHERE occurred_at >= now() - interval '30 days') AS transactions_30d,
       (SELECT COALESCE(sum(price), 0) FROM transactions WHERE type = 'sale' AND occurred_at >= now() - interval '30 days') AS sales_amount_30d,
       (SELECT count(*)::int FROM theft_reports WHERE status = 'pending') AS theft_reports_pending,
+      (SELECT count(*)::int FROM site_requests WHERE status = 'new') AS site_requests_new,
       (SELECT count(*)::int FROM security_alerts WHERE status = 'open') AS alerts_open,
       (SELECT count(*)::int FROM business_developers WHERE status = 'pending') AS bd_requests_pending,
       (SELECT count(*)::int FROM bd_payout_requests WHERE status = 'pending') AS bd_payout_requests_pending,
@@ -1342,5 +1343,80 @@ adminRouter.post(
     const r = await decidePayoutRequest(req.v.params.id, req.v.body.action, req.v.body, req.admin?.id);
     await audit(req, 'admin.bd_payout_request_decided', { entity: 'bd_payout_request', entityId: req.v.params.id, meta: { action: req.v.body.action } });
     res.json(r);
+  }
+);
+
+/* --------------------- Demandes du site vitrine (garan.com) --------------------- */
+
+/** Boîte de réception des formulaires du site vitrine : souscription, perte/vol, panne. */
+adminRouter.get(
+  '/site-requests',
+  requireAdmin(...READERS),
+  validate({
+    query: z.object({
+      kind: z.enum(['subscription', 'theft_loss', 'fault']).optional(),
+      status: z.enum(['new', 'in_progress', 'resolved', 'closed']).optional(),
+      q: z.string().trim().max(60).optional(),
+      ...zPagination
+    })
+  }),
+  async (req, res) => {
+    const { kind, status, q, page, limit } = req.v.query;
+    const params = [];
+    const where = [];
+    if (kind) {
+      params.push(kind);
+      where.push(`r.kind = $${params.length}`);
+    }
+    if (status) {
+      params.push(status);
+      where.push(`r.status = $${params.length}`);
+    }
+    if (q) {
+      params.push(`%${q}%`);
+      where.push(
+        `(r.full_name ILIKE $${params.length} OR r.phone ILIKE $${params.length} OR r.imei ILIKE $${params.length} OR r.email ILIKE $${params.length})`
+      );
+    }
+    const clause = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const [{ rows: list }, { rows: count }] = await Promise.all([
+      query(
+        `SELECT r.*, a.full_name AS handled_by_name
+         FROM site_requests r LEFT JOIN admins a ON a.id = r.handled_by
+         ${clause} ORDER BY r.created_at DESC ${paginate(page, limit)}`,
+        params
+      ),
+      query(`SELECT count(*)::int AS total FROM site_requests r ${clause}`, params)
+    ]);
+    res.json({ items: list, page, limit, total: count[0].total });
+  }
+);
+
+/** Suivi d'une demande du site : statut + note interne (trace l'agent qui traite). */
+adminRouter.patch(
+  '/site-requests/:id',
+  requireAdmin(...STAFF),
+  validate({
+    params: z.object({ id: zUuid }),
+    body: z.object({
+      status: z.enum(['new', 'in_progress', 'resolved', 'closed']).optional(),
+      admin_note: z.string().trim().max(2000).optional().nullable()
+    })
+  }),
+  async (req, res) => {
+    const b = req.v.body;
+    const { rows } = await query(
+      `UPDATE site_requests
+         SET status = COALESCE($2, status),
+             admin_note = COALESCE($3, admin_note),
+             handled_by = $4,
+             handled_at = now()
+       WHERE id = $1
+       RETURNING id`,
+      [req.v.params.id, b.status ?? null, b.admin_note ?? null, req.admin?.id ?? null]
+    );
+    if (!rows[0]) throw notFound('Demande introuvable');
+    await audit(req, 'admin.site_request_updated', { entity: 'site_request', entityId: req.v.params.id, meta: { status: b.status } });
+    res.json({ ok: true });
   }
 );

@@ -23,6 +23,7 @@ import { PublicStolen } from './pages/PublicStolen.jsx';
 import { PublicShop } from './pages/PublicShop.jsx';
 import { RegistreVoles } from './pages/RegistreVoles.jsx';
 import { BusinessDevelopers } from './pages/BusinessDevelopers.jsx';
+import { SiteRequests } from './pages/SiteRequests.jsx';
 
 const READERS = ['superadmin', 'admin', 'support'];
 const INVESTIGATORS = ['superadmin', 'admin', 'police'];
@@ -59,6 +60,7 @@ export function App() {
         <Route path="ventes" element={<Protected roles={INVESTIGATORS}><Sales /></Protected>} />
         <Route path="usagers" element={<Protected roles={INVESTIGATORS}><Consumers /></Protected>} />
         <Route path="usagers/:id" element={<Protected roles={INVESTIGATORS}><ConsumerDetail /></Protected>} />
+        <Route path="demandes-site" element={<Protected roles={READERS}><SiteRequests /></Protected>} />
         <Route path="declarations" element={<TheftReports />} />
         <Route path="registre-voles" element={<Protected roles={INVESTIGATORS}><RegistreVoles /></Protected>} />
         <Route path="blocages" element={<Protected roles={INVESTIGATORS}><BlockRequests /></Protected>} />

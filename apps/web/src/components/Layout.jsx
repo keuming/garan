@@ -15,6 +15,7 @@ export function Layout() {
     { to: '/imei', label: 'Recherche IMEI', show: can('superadmin', 'admin', 'police') },
     { to: '/ventes', label: 'Téléphones vendus', show: can('superadmin', 'admin', 'police') },
     { to: '/usagers', label: 'Usagers', show: can('superadmin', 'admin', 'police') },
+    { to: '/demandes-site', label: 'Demandes du site', count: dash?.site_requests_new, show: can('superadmin', 'admin', 'support') },
     { to: '/declarations', label: 'Déclarations de vol', count: dash?.theft_reports_pending, show: true },
     { to: '/registre-voles', label: 'Registre des volés', show: can('superadmin', 'admin', 'police') },
     { to: '/blocages', label: 'Demandes de blocage', show: can('superadmin', 'admin', 'police') },

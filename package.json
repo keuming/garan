@@ -2,11 +2,13 @@
   "name": "garan",
   "private": true,
   "description": "gaRAN — Registre digital des téléphones par IMEI (monorepo : API, back-office web, apps mobiles)",
-  "workspaces": ["apps/api", "apps/web"],
+  "workspaces": ["apps/api", "apps/web", "apps/vitrine"],
   "scripts": {
     "dev:api": "npm run dev -w @garan/api",
     "dev:web": "npm run dev -w @garan/web",
+    "dev:vitrine": "npm run dev -w @garan/vitrine",
     "build:web": "npm run build -w @garan/web",
+    "build:vitrine": "npm run build -w @garan/vitrine",
     "migrate": "npm run migrate -w @garan/api",
     "test": "npm test -w @garan/api"
   }

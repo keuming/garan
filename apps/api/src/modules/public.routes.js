@@ -7,7 +7,7 @@ import { maskImei } from '../lib/imei.js';
 import { audit } from '../lib/audit.js';
 import { storage } from '../lib/storage.js';
 import { photoUrl } from './listings.routes.js';
-import { validate, zDocNumber, zDocType, zImei, zPhone, zText } from '../lib/validate.js';
+import { validate, zDocNumber, zDocType, zImei, zOptionalEmail, zPhone, zText } from '../lib/validate.js';
 import { publicLimiter, reportLimiter } from '../middleware/rateLimit.js';
 
 /**
@@ -253,5 +253,84 @@ publicRouter.post(
         ? 'Déclaration enregistrée : le téléphone est désormais signalé dans tout le réseau gaRAN.'
         : 'Déclaration reçue. Elle sera vérifiée par notre équipe avant signalement.'
     });
+  }
+);
+
+/* ------------------ Demandes du site vitrine (garan.com) ----------------- */
+
+/**
+ * Formulaires publics du site vitrine : souscription, déclaration de perte/vol,
+ * déclaration de panne. Chaque envoi crée une « demande » traitée dans le back-office.
+ * Aucune action automatique sur le réseau : une déclaration de perte/vol passée ici
+ * est un signalement entrant que l'équipe gaRAN vérifie avant tout blocage.
+ */
+publicRouter.post(
+  '/site-requests',
+  publicLimiter,
+  validate({
+    body: z
+      .object({
+        kind: z.enum(['subscription', 'theft_loss', 'fault']),
+        profile: z.enum(['consumer', 'merchant']).optional().nullable(),
+        incident: z.enum(['stolen', 'lost']).optional().nullable(),
+        full_name: zText(120),
+        phone: zPhone,
+        email: zOptionalEmail,
+        city: z.string().trim().max(120).optional().nullable(),
+        device_type: z.enum(['phone', 'computer', 'tablet', 'other']).optional().nullable(),
+        brand: z.string().trim().max(80).optional().nullable(),
+        model: z.string().trim().max(80).optional().nullable(),
+        imei: z.string().trim().max(20).optional().nullable(),
+        serial_number: z.string().trim().max(64).optional().nullable(),
+        incident_at: z
+          .string()
+          .trim()
+          .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date invalide')
+          .optional()
+          .nullable(),
+        message: z.string().trim().max(2000).optional().nullable()
+      })
+      .superRefine((v, ctx) => {
+        if (v.kind === 'subscription' && !v.profile)
+          ctx.addIssue({ code: 'custom', path: ['profile'], message: 'Indiquez si vous êtes usager ou marchand' });
+        if (v.kind === 'theft_loss' && !v.incident)
+          ctx.addIssue({ code: 'custom', path: ['incident'], message: 'Précisez : vol ou perte' });
+        if (v.kind === 'theft_loss' && !v.imei && !v.serial_number)
+          ctx.addIssue({ code: 'custom', path: ['imei'], message: 'IMEI ou numéro de série requis pour une déclaration' });
+        if (v.kind === 'fault' && !v.message)
+          ctx.addIssue({ code: 'custom', path: ['message'], message: 'Décrivez la panne rencontrée' });
+      })
+  }),
+  async (req, res) => {
+    const b = req.v.body;
+    const { rows } = await query(
+      `INSERT INTO site_requests (kind, profile, incident, full_name, phone, email, city,
+                                  device_type, brand, model, imei, serial_number, incident_at, message)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       RETURNING id`,
+      [
+        b.kind,
+        b.profile ?? null,
+        b.incident ?? null,
+        b.full_name,
+        b.phone,
+        b.email ?? null,
+        b.city ?? null,
+        b.device_type ?? null,
+        b.brand ?? null,
+        b.model ?? null,
+        b.imei ?? null,
+        b.serial_number ?? null,
+        b.incident_at ?? null,
+        b.message ?? null
+      ]
+    );
+    await audit(req, 'public.site_request', { entity: 'site_request', entityId: rows[0].id, meta: { kind: b.kind } });
+    const messages = {
+      subscription: 'Votre demande de souscription est bien reçue. L’équipe gaRAN vous rappelle très vite pour l’activation.',
+      theft_loss: 'Votre déclaration est enregistrée. Notre équipe la traite et vous recontacte dans les plus brefs délais.',
+      fault: 'Votre demande de réparation est reçue. Nous vous orientons vers un réparateur partenaire et revenons vers vous.'
+    };
+    res.status(201).json({ reference: rows[0].id, status: 'new', message: messages[b.kind] });
   }
 );
