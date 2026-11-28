@@ -5,7 +5,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BrandModelPicker } from '../../src/components/BrandModelPicker';
 import { IdPhotoField } from '../../src/components/IdPhotoField';
 import { ImeiField } from '../../src/components/ImeiField';
-import { Banner, Button, Card, ErrorBanner, Input, Muted, Row, Screen, Select, Title } from '../../src/components/ui';
+import { Banner, Button, Card, ErrorBanner, Input, Muted, Row, Screen, Segmented, Select, Title } from '../../src/components/ui';
 import { api } from '../../src/lib/api';
 import { useAuth } from '../../src/lib/auth';
 import { isValidImei } from '../../src/lib/imei';
