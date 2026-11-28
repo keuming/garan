@@ -28,7 +28,7 @@ export default function LinkDevice() {
   const [serial, setSerial] = useState('');
   const [device, setDevice] = useState({ brand_id: undefined, model_id: undefined, model_label: undefined });
   const [freeDevice, setFreeDevice] = useState({ brand_label: '', model_label: '' });
-  const [f, setF] = useState({ account_email: '', purchase_place: '', purchase_price: '', merchant_name: '', receipt_number: '', receipt_key: null, box_photo_key: null, holder_photo_key: null });
+  const [f, setF] = useState({ account_email: '', purchase_place: '', purchase_price: '', merchant_name: '', receipt_number: '', receipt_key: null, box_photo_key: null, holder_photo_key: null, security_phone: '', security_email: '' });
   const set = (k) => (v) => setF((p) => ({ ...p, [k]: v }));
   // Statut d'acquisition : 'recent' (reçu disponible) ou 'old' (acquis il y a longtemps → photo du détenteur).
   const [acquisition, setAcquisition] = useState('recent');
@@ -68,7 +68,9 @@ export default function LinkDevice() {
         receipt_key: f.receipt_key || undefined,
         box_photo_key: f.box_photo_key || undefined,
         acquisition,
-        holder_photo_key: f.holder_photo_key || undefined
+        holder_photo_key: f.holder_photo_key || undefined,
+        security_phone: f.security_phone || undefined,
+        security_email: f.security_email || undefined
       }),
     onSuccess: async ({ registration_id }) => {
       await qc.invalidateQueries({ queryKey: ['consumer', 'devices'] });
@@ -180,6 +182,28 @@ export default function LinkDevice() {
               keyboardType="email-address"
             />
             <Muted style={{ color: colors.ink3 }}>Cet e-mail figurera sur votre certificat de sécurité et aide à prouver la propriété de l’appareil.</Muted>
+          </Card>
+
+          <Card>
+            <Muted>Contacts de sécurité en cas de vol</Muted>
+            <Input
+              label="Numéro de sécurité (autre téléphone)"
+              value={f.security_phone}
+              onChangeText={set('security_phone')}
+              placeholder="ex. 07 00 00 00 00"
+              keyboardType="phone-pad"
+            />
+            <Input
+              label="Adresse e-mail de sécurité"
+              value={f.security_email}
+              onChangeText={set('security_email')}
+              placeholder="ex. prenom.nom@gmail.com"
+              autoCapitalize="none"
+              keyboardType="email-address"
+            />
+            <Muted style={{ color: colors.ink3 }}>
+              En cas de vol, dès qu’une nouvelle carte SIM est détectée sur {ceNoun} — par l’app ou via l’opérateur — nous alertons aussitôt ces contacts par SMS et e-mail (avec le nouveau numéro si disponible). Utilisez de préférence un numéro et un e-mail différents de ceux de {ceNoun}.
+            </Muted>
           </Card>
 
           <Card>

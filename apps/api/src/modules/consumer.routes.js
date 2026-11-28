@@ -20,6 +20,7 @@ import { storage } from '../lib/storage.js';
 import { audit } from '../lib/audit.js';
 import { sendEmail, emailLayout } from '../lib/mailer.js';
 import { sendSms } from '../lib/sms.js';
+import { securityContactsForDevice, notifySecurityContacts } from '../lib/security-alert.js';
 
 /** E-mail de bienvenue (si une adresse est fournie à l'inscription). Ne bloque jamais. */
 async function sendWelcome({ email, name }) {
@@ -300,7 +301,20 @@ consumerRouter.post(
     }
     if (changed) {
       await audit(req, 'consumer.sim_change', { entity: 'consumer', entityId: req.auth.sub, meta: { operator: req.v.body.operator ?? null, after_theft: afterTheft } });
-      await alertSimChange({ consumer: c, newNumber: req.v.body.new_number, operator: req.v.body.operator });
+      if (device) {
+        // Appareil identifié : on alerte les contacts de sécurité du linkage
+        // (repli automatique sur les contacts de secours du compte).
+        const contacts = await securityContactsForDevice(device.id);
+        await notifySecurityContacts({
+          contacts,
+          newNumber: req.v.body.new_number,
+          operator: req.v.body.operator,
+          source: 'app_sim_change',
+          deviceId: device.id
+        }).catch(() => {});
+      } else {
+        await alertSimChange({ consumer: c, newNumber: req.v.body.new_number, operator: req.v.body.operator });
+      }
     }
     res.json({ changed, first_seen: !prev, after_theft: afterTheft });
   }
@@ -418,7 +432,7 @@ consumerRouter.get('/devices', requireConsumer, async (req, res) => {
     `SELECT r.id AS registration_id, r.status, r.acquired_at, r.released_at, r.purchase_place, r.merchant_name,
             r.receipt_number, r.receipt_key, r.box_photo_key, r.account_email, r.subscription_expires_at, r.setup_paid_at,
             COALESCE(r.setup_paid_fcfa, 0) AS setup_paid_fcfa, r.setup_first_payment_at, r.purchase_price,
-            r.acquisition, r.holder_photo_key,
+            r.acquisition, r.holder_photo_key, r.security_phone, r.security_email,
             d.id AS device_id, d.device_type, d.imei1, d.imei2, d.serial_number, d.status AS device_status, d.color, d.storage_gb,
             COALESCE(b.name, d.brand_label) AS brand, COALESCE(m.name, d.model_label) AS model
      FROM device_registrations r
@@ -452,6 +466,9 @@ consumerRouter.post(
         receipt_key: z.string().max(200).optional().nullable(),
         box_photo_key: z.string().max(200).optional().nullable(),
         account_email: zOptionalEmail,
+        // Contacts de sécurité : alertés par SMS / e-mail en cas de nouvelle SIM après un vol.
+        security_phone: z.string().trim().max(20).optional().nullable(),
+        security_email: zOptionalEmail,
         // Statut d'acquisition : 'recent' (achat récent, reçu disponible) ou 'old'
         // (acquis il y a longtemps : on demande une photo du détenteur à la place).
         acquisition: z.enum(['recent', 'old']).default('recent'),
@@ -510,9 +527,9 @@ consumerRouter.post(
         );
       }
       const reg = await c.query(
-        `INSERT INTO device_registrations (device_id, consumer_id, purchase_place, purchase_price, merchant_name, receipt_number, receipt_key, box_photo_key, account_email, acquisition, holder_photo_key)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
-        [device.id, req.auth.sub, b.purchase_place ?? null, b.purchase_price ?? null, b.merchant_name ?? null, b.receipt_number ?? null, b.receipt_key ?? null, b.box_photo_key ?? null, b.account_email ?? null, b.acquisition, b.holder_photo_key ?? null]
+        `INSERT INTO device_registrations (device_id, consumer_id, purchase_place, purchase_price, merchant_name, receipt_number, receipt_key, box_photo_key, account_email, acquisition, holder_photo_key, security_phone, security_email)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+        [device.id, req.auth.sub, b.purchase_place ?? null, b.purchase_price ?? null, b.merchant_name ?? null, b.receipt_number ?? null, b.receipt_key ?? null, b.box_photo_key ?? null, b.account_email ?? null, b.acquisition, b.holder_photo_key ?? null, b.security_phone ?? null, b.security_email ?? null]
       );
       return reg.rows[0].id;
     });

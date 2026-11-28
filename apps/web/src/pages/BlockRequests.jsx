@@ -25,6 +25,7 @@ function Detail({ id, onClose }) {
   const [form, setForm] = useState(null);
   const [copied, setCopied] = useState(false);
   const [flash, setFlash] = useState(null);
+  const [sim, setSim] = useState('');
   const r = data;
   const f = form ?? (r ? { status: r.status, operator: r.operator ?? '', operator_reference: r.operator_reference ?? '', note: r.note ?? '' } : null);
 
@@ -50,11 +51,15 @@ function Detail({ id, onClose }) {
     mutationFn: () => api.post(`/admin/block-requests/${id}/remind`, {}),
     onSuccess: (res) => { invalidate(); setFlash(res.emailed ? `Relance envoyée à ${res.emailed} destinataire(s).` : 'Aucun e-mail opérateur configuré pour la relance.'); }
   });
-  const busy = save.isPending || transmit.isPending || remind.isPending;
+  const simAlert = useMutation({
+    mutationFn: () => api.post(`/admin/block-requests/${id}/sim-alert`, { new_sim_msisdn: sim.trim() }),
+    onSuccess: (res) => { invalidate(); setSim(''); setFlash(`Alerte de sécurité — ${res.sim_alert_status || 'envoyée'}.`); }
+  });
+  const busy = save.isPending || transmit.isPending || remind.isPending || simAlert.isPending;
 
   return (
     <Modal title="Demande de blocage" onClose={onClose}>
-      <ErrorBox error={error || save.error || transmit.error || remind.error} />
+      <ErrorBox error={error || save.error || transmit.error || remind.error || simAlert.error} />
       {!r ? <div className="empty">Chargement…</div> : (
         <>
           <div className="actions" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
@@ -103,6 +108,20 @@ function Detail({ id, onClose }) {
               Transmise le {dateTime(r.transmitted_at)}{r.last_reminded_at ? ` · dernière relance le ${dateTime(r.last_reminded_at)}` : ''}{r.owner_notified_at ? ` · usager notifié` : ''}
             </p>
           ) : null}
+
+          <h3 style={{ marginTop: 16 }}>Alerte « nouvelle SIM » (opérateur)</h3>
+          <p className="muted small">Quand l’opérateur communique le nouveau numéro inséré dans l’appareil volé, saisissez-le ici : gaRAN alerte aussitôt les contacts de sécurité du propriétaire (SMS + e-mail).</p>
+          {r.new_sim_msisdn ? (
+            <p className="muted small">
+              Dernier numéro signalé : <strong className="mono">{r.new_sim_msisdn}</strong>
+              {r.sim_alert_sent_at ? ` · alerté le ${dateTime(r.sim_alert_sent_at)}` : ''}
+              {r.sim_alert_status ? ` · ${r.sim_alert_status}` : ''}
+            </p>
+          ) : null}
+          <div className="actions" style={{ flexWrap: 'wrap', marginBottom: 6 }}>
+            <input className="input" value={sim} onChange={(e) => setSim(e.target.value)} placeholder="Nouveau n° de SIM (ex. 0708…)" style={{ maxWidth: 240 }} />
+            <button className="btn" type="button" onClick={() => simAlert.mutate()} disabled={busy || sim.trim().length < 6}>Alerter les contacts de sécurité</button>
+          </div>
 
           <h3 style={{ marginTop: 16 }}>Mettre à jour le suivi</h3>
           <div className="dl">

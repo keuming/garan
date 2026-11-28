@@ -10,6 +10,7 @@ import { validate, zEmail, zImei, zPagination, zText, zUuid } from '../lib/valid
 import { requireAdmin } from '../middleware/auth.js';
 import { getBalance, orzayahEnabled } from '../lib/orzayah.js';
 import { ensureBlockRequest, blockRequestText, suggestOperator, operatorFromLabel, transmissionRecipients } from './block-request.service.js';
+import { securityContactsForDevice, notifySecurityContacts } from '../lib/security-alert.js';
 import { config } from '../config.js';
 import { sendEmail, emailLayout } from '../lib/mailer.js';
 import { sendSms } from '../lib/sms.js';
@@ -986,6 +987,51 @@ adminRouter.post(
     );
     await audit(req, 'admin.block_request_reminded', { entity: 'block_request', entityId: br.id, meta: { emailed: sent.emailed, reminder_count: rows[0].reminder_count } });
     res.json({ ...rows[0], request_text: blockRequestText(rows[0]), emailed: sent.emailed, recipients: sent.recipients });
+  }
+);
+
+/**
+ * L'opérateur a communiqué le NOUVEAU numéro de SIM introduit dans un IMEI volé.
+ * On l'enregistre sur la demande de blocage et on alerte aussitôt les contacts de
+ * sécurité du propriétaire (SMS + e-mail), renseignés au linkage.
+ */
+adminRouter.post(
+  '/block-requests/:id/sim-alert',
+  requireAdmin(...STAFF, 'police'),
+  validate({
+    params: z.object({ id: zUuid }),
+    body: z.object({
+      new_sim_msisdn: z.string().trim().min(6).max(20),
+      operator: z.string().trim().max(60).optional().nullable()
+    })
+  }),
+  async (req, res) => {
+    const br = (await query(`SELECT * FROM block_requests WHERE id = $1`, [req.v.params.id])).rows[0];
+    if (!br) throw notFound('Demande de blocage introuvable');
+    if (!br.device_id) throw badRequest('NO_DEVICE', 'Aucun appareil rattaché à cette demande : impossible de retrouver les contacts de sécurité.');
+    const contacts = await securityContactsForDevice(br.device_id);
+    if (!contacts || (!contacts.phone && !contacts.email)) {
+      throw badRequest('NO_SECURITY_CONTACT', 'Aucun contact de sécurité enregistré pour cet appareil.');
+    }
+    const result = await notifySecurityContacts({
+      contacts,
+      newNumber: req.v.body.new_sim_msisdn,
+      operator: req.v.body.operator ?? br.operator ?? null,
+      source: 'operator',
+      deviceId: br.device_id,
+      blockRequestId: br.id
+    });
+    const statusTxt = [
+      result.sms.sent ? 'SMS envoyé' : `SMS: ${result.sms.reason ?? 'échec'}`,
+      result.email.sent ? 'e-mail envoyé' : `e-mail: ${result.email.reason ?? 'échec'}`
+    ].join(' · ');
+    const { rows } = await query(
+      `UPDATE block_requests SET new_sim_msisdn = $2, sim_alert_sent_at = now(), sim_alert_status = $3, updated_at = now()
+       WHERE id = $1 RETURNING *`,
+      [br.id, req.v.body.new_sim_msisdn, statusTxt]
+    );
+    await audit(req, 'admin.block_request_sim_alert', { entity: 'block_request', entityId: br.id, meta: { sms: result.sms.sent, email: result.email.sent } });
+    res.json({ ...rows[0], request_text: blockRequestText(rows[0]), alert: result });
   }
 );
 
