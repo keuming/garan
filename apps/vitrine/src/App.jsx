@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { STRINGS, LANGS } from './content.js';
+import { recordVisit } from './api.js';
 import { Wordmark, ShieldLogo, Icon, HeroArt, FlagFR, FlagGB } from './illustrations.jsx';
 import { useReveal, useScrolled } from './hooks.js';
 import { RequestModal } from './RequestModal.jsx';
@@ -37,6 +38,8 @@ export function App() {
   const scrolled = useScrolled();
   const t = STRINGS[lang];
   const open = (kind, initial) => setModal({ kind, initial });
+
+  useEffect(() => { recordVisit(); }, []);
 
   useEffect(() => {
     try {

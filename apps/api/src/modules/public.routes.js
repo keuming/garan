@@ -334,3 +334,23 @@ publicRouter.post(
     res.status(201).json({ reference: rows[0].id, status: 'new', message: messages[b.kind] });
   }
 );
+
+/* ------------------ Compteur de visites du site vitrine ------------------ */
+
+/** Enregistre une visite (page vue) du site vitrine. Anonyme, limité en débit. */
+publicRouter.post(
+  '/site-visit',
+  publicLimiter,
+  validate({
+    body: z.object({
+      visitor_id: z.string().trim().max(60).optional().nullable(),
+      path: z.string().trim().max(200).optional().nullable(),
+      referrer: z.string().trim().max(300).optional().nullable()
+    })
+  }),
+  async (req, res) => {
+    const b = req.v.body;
+    await query('INSERT INTO site_visits (visitor_id, path, referrer) VALUES ($1, $2, $3)', [b.visitor_id ?? null, b.path ?? null, b.referrer ?? null]);
+    res.status(201).json({ ok: true });
+  }
+);

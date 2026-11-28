@@ -12,8 +12,10 @@ ALTER TABLE block_requests ADD COLUMN IF NOT EXISTS new_sim_msisdn text;
 ALTER TABLE block_requests ADD COLUMN IF NOT EXISTS sim_alert_sent_at timestamptz;
 ALTER TABLE block_requests ADD COLUMN IF NOT EXISTS sim_alert_status text;
 
--- Journal des alertes de sécurité envoyées (SMS / e-mail), pour audit et suivi back-office.
-CREATE TABLE IF NOT EXISTS security_alerts (
+-- Journal des alertes « nouvelle SIM » (SMS / e-mail), pour audit et suivi.
+-- NB : nommé sim_alert_log pour ne PAS entrer en collision avec la table security_alerts
+-- préexistante (001_init : tentatives sur appareil signalé / incohérence de propriété).
+CREATE TABLE IF NOT EXISTS sim_alert_log (
   id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   registration_id  uuid REFERENCES device_registrations(id) ON DELETE SET NULL,
   device_id        uuid REFERENCES devices(id) ON DELETE SET NULL,
@@ -27,5 +29,5 @@ CREATE TABLE IF NOT EXISTS security_alerts (
   source           text,                                   -- 'app_sim_change' | 'operator'
   created_at       timestamptz NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS security_alerts_device_idx ON security_alerts (device_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS security_alerts_reg_idx ON security_alerts (registration_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS sim_alert_log_device_idx ON sim_alert_log (device_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS sim_alert_log_reg_idx ON sim_alert_log (registration_id, created_at DESC);

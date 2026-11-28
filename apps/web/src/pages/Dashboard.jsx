@@ -45,6 +45,8 @@ export function Dashboard() {
         <Kpi label="Opérations aujourd’hui" value={num(d.transactions_today)} hint={`${num(d.transactions_30d)} sur 30 jours`} />
         <Kpi label="Ventes (30 j)" value={fcfa(d.sales_amount_30d)} hint="Montant déclaré par les boutiques" />
         <Kpi label="À traiter" value={num(d.theft_reports_pending + d.alerts_open)} hint={`${num(d.theft_reports_pending)} déclarations · ${num(d.alerts_open)} alertes`} to="/declarations" />
+        <Kpi label="Visites du site vitrine" value={num(d.site_visits_total ?? 0)} hint={`${num(d.site_visits_today ?? 0)} aujourd’hui · ${num(d.site_visitors_total ?? 0)} visiteur(s) unique(s)`} />
+        <Kpi label="Demandes du site" value={num(d.site_requests_new ?? 0)} hint="Nouvelles demandes à traiter" to="/demandes-site" />
       </div>
 
       {d.balances ? (

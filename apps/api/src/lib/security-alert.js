@@ -45,7 +45,7 @@ export async function securityContactsForDevice(deviceId) {
 async function logAlert(row) {
   try {
     await query(
-      `INSERT INTO security_alerts (registration_id, device_id, block_request_id, imei, new_sim_msisdn, channel, target, status, detail, source)
+      `INSERT INTO sim_alert_log (registration_id, device_id, block_request_id, imei, new_sim_msisdn, channel, target, status, detail, source)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
       [
         row.registrationId ?? null,
