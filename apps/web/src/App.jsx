@@ -24,6 +24,7 @@ import { PublicShop } from './pages/PublicShop.jsx';
 import { RegistreVoles } from './pages/RegistreVoles.jsx';
 import { BusinessDevelopers } from './pages/BusinessDevelopers.jsx';
 import { SiteRequests } from './pages/SiteRequests.jsx';
+import { DossierRequisition } from './pages/DossierRequisition.jsx';
 
 const READERS = ['superadmin', 'admin', 'support'];
 const INVESTIGATORS = ['superadmin', 'admin', 'police'];
@@ -46,6 +47,9 @@ export function App() {
       <Route path="/voles" element={<PublicStolen />} />
       <Route path="/boutique/:shopId" element={<PublicShop />} />
       <Route path="/login" element={<Login />} />
+
+      {/* Dossier judiciaire imprimable (plein écran, authentifié) */}
+      <Route path="/dossier/:id" element={<Protected roles={INVESTIGATORS}><DossierRequisition /></Protected>} />
 
       {/* Back-office */}
       <Route element={<Protected><Layout /></Protected>}>

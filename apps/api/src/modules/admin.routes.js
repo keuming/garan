@@ -9,7 +9,7 @@ import { audit } from '../lib/audit.js';
 import { validate, zEmail, zImei, zPagination, zText, zUuid } from '../lib/validate.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { getBalance, orzayahEnabled } from '../lib/orzayah.js';
-import { ensureBlockRequest, blockRequestText, suggestOperator, operatorFromLabel, transmissionRecipients } from './block-request.service.js';
+import { ensureBlockRequest, blockRequestText, suggestOperator, operatorFromLabel, transmissionRecipients, authorityRecipients, buildDossier, dossierText } from './block-request.service.js';
 import { securityContactsForDevice, notifySecurityContacts } from '../lib/security-alert.js';
 import { config } from '../config.js';
 import { sendEmail, emailLayout } from '../lib/mailer.js';
@@ -1005,12 +1005,17 @@ adminRouter.post(
     params: z.object({ id: zUuid }),
     body: z.object({
       new_sim_msisdn: z.string().trim().min(6).max(20),
+      new_sim_location: z.string().trim().max(200).optional().nullable(),
       operator: z.string().trim().max(60).optional().nullable()
     })
   }),
   async (req, res) => {
     const br = (await query(`SELECT * FROM block_requests WHERE id = $1`, [req.v.params.id])).rows[0];
     if (!br) throw notFound('Demande de blocage introuvable');
+    // « Rien hors réquisition » : la donnée opérateur n'est enregistrée qu'avec une réquisition.
+    if (!br.requisition_ref) {
+      throw badRequest('NO_REQUISITION', 'Enregistrez d’abord la référence de réquisition du Parquet : aucune donnée opérateur ne peut être saisie sans réquisition.');
+    }
     if (!br.device_id) throw badRequest('NO_DEVICE', 'Aucun appareil rattaché à cette demande : impossible de retrouver les contacts de sécurité.');
     const contacts = await securityContactsForDevice(br.device_id);
     if (!contacts || (!contacts.phone && !contacts.email)) {
@@ -1029,14 +1034,111 @@ adminRouter.post(
       result.email.sent ? 'e-mail envoyé' : `e-mail: ${result.email.reason ?? 'échec'}`
     ].join(' · ');
     const { rows } = await query(
-      `UPDATE block_requests SET new_sim_msisdn = $2, sim_alert_sent_at = now(), sim_alert_status = $3, updated_at = now()
+      `UPDATE block_requests SET new_sim_msisdn = $2, new_sim_location = COALESCE($3, new_sim_location),
+              sim_alert_sent_at = now(), sim_alert_status = $4, updated_at = now()
        WHERE id = $1 RETURNING *`,
-      [br.id, req.v.body.new_sim_msisdn, statusTxt]
+      [br.id, req.v.body.new_sim_msisdn, req.v.body.new_sim_location ?? null, statusTxt]
     );
     await audit(req, 'admin.block_request_sim_alert', { entity: 'block_request', entityId: br.id, meta: { sms: result.sms.sent, email: result.email.sent } });
     res.json({ ...rows[0], request_text: blockRequestText(rows[0]), alert: result });
   }
 );
+
+/** Enregistre la réquisition du Parquet (condition d'accès aux données opérateur). */
+adminRouter.post(
+  '/block-requests/:id/requisition',
+  requireAdmin(...STAFF, 'police'),
+  validate({
+    params: z.object({ id: zUuid }),
+    body: z.object({
+      requisition_ref: z.string().trim().min(2).max(120),
+      requisition_authority: z.string().trim().max(120).optional().nullable()
+    })
+  }),
+  async (req, res) => {
+    const { rows } = await query(
+      `UPDATE block_requests SET requisition_ref = $2, requisition_authority = $3, requisition_at = now(), updated_at = now()
+       WHERE id = $1 RETURNING *`,
+      [req.v.params.id, req.v.body.requisition_ref, req.v.body.requisition_authority ?? 'Parquet']
+    );
+    if (!rows[0]) throw notFound('Demande de blocage introuvable');
+    await audit(req, 'admin.block_request_requisition', { entity: 'block_request', entityId: req.v.params.id, meta: { ref: req.v.body.requisition_ref } });
+    res.json({ ...rows[0], request_text: blockRequestText(rows[0]) });
+  }
+);
+
+/** Marque l'appareil récupéré, puis restitué au propriétaire certifié. */
+for (const step of [{ path: 'recovered', col: 'recovered_at' }, { path: 'restituted', col: 'restituted_at' }]) {
+  adminRouter.post(
+    `/block-requests/:id/${step.path}`,
+    requireAdmin(...STAFF, 'police'),
+    validate({ params: z.object({ id: zUuid }) }),
+    async (req, res) => {
+      const { rows } = await query(
+        `UPDATE block_requests SET status = $2, ${step.col} = now(), updated_at = now() WHERE id = $1 RETURNING *`,
+        [req.v.params.id, step.path]
+      );
+      if (!rows[0]) throw notFound('Demande de blocage introuvable');
+      await audit(req, `admin.block_request_${step.path}`, { entity: 'block_request', entityId: req.v.params.id });
+      res.json({ ...rows[0], request_text: blockRequestText(rows[0]) });
+    }
+  );
+}
+
+/** Transmet le dossier judiciaire à la Police et/ou au Parquet (e-mail). */
+adminRouter.post(
+  '/block-requests/:id/transmit-authority',
+  requireAdmin(...STAFF, 'police'),
+  validate({
+    params: z.object({ id: zUuid }),
+    body: z.object({ target: z.enum(['police', 'parquet', 'both']).default('both') })
+  }),
+  async (req, res) => {
+    const dossier = await buildDossier(null, req.v.params.id);
+    if (!dossier) throw notFound('Demande de blocage introuvable');
+    const to = authorityRecipients(req.v.body.target === 'both' ? null : req.v.body.target);
+    let emailed = 0;
+    const text = dossierText(dossier);
+    for (const addr of to) {
+      const r = await sendEmail({
+        to: addr,
+        subject: `gaRAN — Dossier de réquisition (IMEI ${dossier.block.imei})`,
+        html: emailLayout({ title: 'Dossier de réquisition gaRAN', bodyHtml: `<pre style="font-family:inherit;white-space:pre-wrap">${text.replace(/[<>&]/g, (x) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[x]))}</pre>` }),
+        text
+      }).catch(() => ({ sent: false }));
+      if (r.sent) emailed += 1;
+    }
+    await audit(req, 'admin.block_request_transmit_authority', { entity: 'block_request', entityId: req.v.params.id, meta: { target: req.v.body.target, emailed } });
+    res.json({ emailed, recipients: to.length });
+  }
+);
+
+/** Données structurées du dossier judiciaire (page imprimable du back-office). */
+adminRouter.get(
+  '/block-requests/:id/dossier',
+  requireAdmin(...STAFF, 'police'),
+  validate({ params: z.object({ id: zUuid }) }),
+  async (req, res) => {
+    const dossier = await buildDossier(null, req.v.params.id);
+    if (!dossier) throw notFound('Demande de blocage introuvable');
+    res.json(dossier);
+  }
+);
+
+/** Export des IMEI déclarés volés, à transmettre aux opérateurs pour alimenter l'EIR. */
+adminRouter.get('/eir-export', requireAdmin(...STAFF, 'police'), async (_req, res) => {
+  const { rows } = await query(
+    `SELECT br.imei, br.imei2, COALESCE(b.name, br.brand_label) AS brand, COALESCE(m.name, br.model_label) AS model,
+            br.status, br.operator, to_char(br.created_at, 'YYYY-MM-DD') AS declared_at
+       FROM block_requests br
+       LEFT JOIN devices d ON d.id = br.device_id
+       LEFT JOIN brands b ON b.id = d.brand_id
+       LEFT JOIN models m ON m.id = d.model_id
+      WHERE br.status IN ('requested', 'transmitted', 'blocked')
+      ORDER BY br.created_at DESC`
+  );
+  res.json({ items: rows, total: rows.length });
+});
 
 /* ------------------- Journal des cartes SIM (dont après vol) ------------------- */
 adminRouter.get(

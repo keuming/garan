@@ -10,9 +10,11 @@ const STATUS = {
   requested: 'À transmettre',
   transmitted: 'Transmise',
   blocked: 'Bloqué',
-  rejected: 'Rejetée'
+  rejected: 'Rejetée',
+  recovered: 'Récupéré',
+  restituted: 'Restitué'
 };
-const STATUS_CLASS = { requested: 'warn', transmitted: 'info', blocked: 'ok', rejected: 'muted' };
+const STATUS_CLASS = { requested: 'warn', transmitted: 'info', blocked: 'ok', rejected: 'muted', recovered: 'info', restituted: 'ok' };
 
 function StatusBadge({ value }) {
   return <span className={`badge ${STATUS_CLASS[value] ?? 'muted'}`}>{STATUS[value] ?? value}</span>;
@@ -26,6 +28,8 @@ function Detail({ id, onClose }) {
   const [copied, setCopied] = useState(false);
   const [flash, setFlash] = useState(null);
   const [sim, setSim] = useState('');
+  const [simLoc, setSimLoc] = useState('');
+  const [reqRef, setReqRef] = useState('');
   const r = data;
   const f = form ?? (r ? { status: r.status, operator: r.operator ?? '', operator_reference: r.operator_reference ?? '', note: r.note ?? '' } : null);
 
@@ -52,14 +56,26 @@ function Detail({ id, onClose }) {
     onSuccess: (res) => { invalidate(); setFlash(res.emailed ? `Relance envoyée à ${res.emailed} destinataire(s).` : 'Aucun e-mail opérateur configuré pour la relance.'); }
   });
   const simAlert = useMutation({
-    mutationFn: () => api.post(`/admin/block-requests/${id}/sim-alert`, { new_sim_msisdn: sim.trim() }),
-    onSuccess: (res) => { invalidate(); setSim(''); setFlash(`Alerte de sécurité — ${res.sim_alert_status || 'envoyée'}.`); }
+    mutationFn: () => api.post(`/admin/block-requests/${id}/sim-alert`, { new_sim_msisdn: sim.trim(), new_sim_location: simLoc.trim() || undefined }),
+    onSuccess: (res) => { invalidate(); setSim(''); setSimLoc(''); setFlash(`Alerte de sécurité — ${res.sim_alert_status || 'envoyée'}.`); }
   });
-  const busy = save.isPending || transmit.isPending || remind.isPending || simAlert.isPending;
+  const requisition = useMutation({
+    mutationFn: () => api.post(`/admin/block-requests/${id}/requisition`, { requisition_ref: reqRef.trim() }),
+    onSuccess: () => { invalidate(); setReqRef(''); setFlash('Réquisition enregistrée. Vous pouvez saisir la donnée opérateur.'); }
+  });
+  const transmitAuth = useMutation({
+    mutationFn: () => api.post(`/admin/block-requests/${id}/transmit-authority`, { target: 'both' }),
+    onSuccess: (res) => { invalidate(); setFlash(res.emailed ? `Dossier transmis à ${res.emailed} destinataire(s) (Police/Parquet).` : 'Aucun e-mail Police/Parquet configuré (POLICE_EMAIL / PARQUET_EMAIL).'); }
+  });
+  const setStep = useMutation({
+    mutationFn: (step) => api.post(`/admin/block-requests/${id}/${step}`, {}),
+    onSuccess: () => { invalidate(); setFlash('Statut mis à jour.'); }
+  });
+  const busy = save.isPending || transmit.isPending || remind.isPending || simAlert.isPending || requisition.isPending || transmitAuth.isPending || setStep.isPending;
 
   return (
     <Modal title="Demande de blocage" onClose={onClose}>
-      <ErrorBox error={error || save.error || transmit.error || remind.error || simAlert.error} />
+      <ErrorBox error={error || save.error || transmit.error || remind.error || simAlert.error || requisition.error || transmitAuth.error || setStep.error} />
       {!r ? <div className="empty">Chargement…</div> : (
         <>
           <div className="actions" style={{ justifyContent: 'space-between', marginBottom: 10 }}>
@@ -109,18 +125,53 @@ function Detail({ id, onClose }) {
             </p>
           ) : null}
 
-          <h3 style={{ marginTop: 16 }}>Alerte « nouvelle SIM » (opérateur)</h3>
-          <p className="muted small">Quand l’opérateur communique le nouveau numéro inséré dans l’appareil volé, saisissez-le ici : gaRAN alerte aussitôt les contacts de sécurité du propriétaire (SMS + e-mail).</p>
-          {r.new_sim_msisdn ? (
-            <p className="muted small">
-              Dernier numéro signalé : <strong className="mono">{r.new_sim_msisdn}</strong>
-              {r.sim_alert_sent_at ? ` · alerté le ${dateTime(r.sim_alert_sent_at)}` : ''}
-              {r.sim_alert_status ? ` · ${r.sim_alert_status}` : ''}
-            </p>
-          ) : null}
+          <h3 style={{ marginTop: 16 }}>Réquisition du Parquet</h3>
+          <p className="muted small">Aucune donnée opérateur (nouveau numéro, localisation) ne peut être saisie sans une réquisition judiciaire.</p>
+          {r.requisition_ref ? (
+            <div className="alert success" style={{ marginBottom: 8 }}>
+              Réquisition enregistrée : <strong>{r.requisition_ref}</strong>{r.requisition_authority ? ` (${r.requisition_authority})` : ''}{r.requisition_at ? ` · ${dateTime(r.requisition_at)}` : ''}
+            </div>
+          ) : (
+            <div className="actions" style={{ flexWrap: 'wrap', marginBottom: 6 }}>
+              <input className="input" value={reqRef} onChange={(e) => setReqRef(e.target.value)} placeholder="Référence de la réquisition" style={{ maxWidth: 260 }} />
+              <button className="btn" type="button" onClick={() => requisition.mutate()} disabled={busy || reqRef.trim().length < 2}>Enregistrer la réquisition</button>
+            </div>
+          )}
+
+          <h3 style={{ marginTop: 16 }}>Donnée opérateur — nouvelle SIM (sous réquisition)</h3>
+          {!r.requisition_ref ? (
+            <p className="muted small">Enregistrez d’abord la réquisition ci-dessus pour débloquer cette saisie.</p>
+          ) : (
+            <>
+              {r.new_sim_msisdn ? (
+                <p className="muted small">
+                  Numéro signalé : <strong className="mono">{r.new_sim_msisdn}</strong>
+                  {r.new_sim_location ? ` · localisation : ${r.new_sim_location}` : ''}
+                  {r.sim_alert_sent_at ? ` · alerté le ${dateTime(r.sim_alert_sent_at)}` : ''}
+                </p>
+              ) : null}
+              <div className="actions" style={{ flexWrap: 'wrap', marginBottom: 6 }}>
+                <input className="input" value={sim} onChange={(e) => setSim(e.target.value)} placeholder="Nouveau n° de SIM (ex. 0708…)" style={{ maxWidth: 200 }} />
+                <input className="input" value={simLoc} onChange={(e) => setSimLoc(e.target.value)} placeholder="Localisation (ex. Yopougon, cellule…)" style={{ maxWidth: 240 }} />
+                <button className="btn" type="button" onClick={() => simAlert.mutate()} disabled={busy || sim.trim().length < 6}>Enregistrer &amp; alerter l’usager</button>
+              </div>
+            </>
+          )}
+
+          <h3 style={{ marginTop: 16 }}>Dossier judiciaire</h3>
           <div className="actions" style={{ flexWrap: 'wrap', marginBottom: 6 }}>
-            <input className="input" value={sim} onChange={(e) => setSim(e.target.value)} placeholder="Nouveau n° de SIM (ex. 0708…)" style={{ maxWidth: 240 }} />
-            <button className="btn" type="button" onClick={() => simAlert.mutate()} disabled={busy || sim.trim().length < 6}>Alerter les contacts de sécurité</button>
+            <Link className="btn secondary" to={`/dossier/${id}`} target="_blank" rel="noreferrer">Dossier de réquisition (imprimable)</Link>
+            <button className="btn" type="button" onClick={() => transmitAuth.mutate()} disabled={busy}>Transmettre à la Police / au Parquet</button>
+          </div>
+
+          <h3 style={{ marginTop: 16 }}>Restitution</h3>
+          <div className="actions" style={{ flexWrap: 'wrap', marginBottom: 6 }}>
+            {r.status !== 'recovered' && r.status !== 'restituted' ? (
+              <button className="btn secondary" type="button" onClick={() => setStep.mutate('recovered')} disabled={busy}>Marquer récupéré</button>
+            ) : null}
+            {r.status !== 'restituted' ? (
+              <button className="btn" type="button" onClick={() => setStep.mutate('restituted')} disabled={busy}>Marquer restitué au propriétaire</button>
+            ) : <span className="muted small">Appareil restitué{r.restituted_at ? ` le ${dateTime(r.restituted_at)}` : ''}.</span>}
           </div>
 
           <h3 style={{ marginTop: 16 }}>Mettre à jour le suivi</h3>
@@ -183,6 +234,22 @@ export function BlockRequests() {
   const pickStatus = (s) => { setStatus(s); setFollowup(false); setPage(1); };
   const c = stats.data?.counts ?? {};
 
+  async function exportEir() {
+    try {
+      const res = await api.get('/admin/eir-export');
+      const header = 'imei,imei2,marque,modele,statut,operateur,declare_le';
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = res.items.map((x) => [x.imei, x.imei2, x.brand, x.model, x.status, x.operator, x.declared_at].map(esc).join(','));
+      const csv = '﻿' + [header, ...lines].join('\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `garan-eir-imei-voles-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch { /* ignore */ }
+  }
+
   return (
     <>
       <div className="page-head">
@@ -196,7 +263,10 @@ export function BlockRequests() {
             {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
           {canAct ? (
-            <button className="btn" type="button" onClick={() => { const i = window.prompt('IMEI à bloquer (15 chiffres) :'); if (i) create.mutate(i.replace(/\D/g, '')); }}>Nouvelle demande</button>
+            <>
+              <button className="btn secondary" type="button" onClick={exportEir}>Exporter IMEI volés (EIR)</button>
+              <button className="btn" type="button" onClick={() => { const i = window.prompt('IMEI à bloquer (15 chiffres) :'); if (i) create.mutate(i.replace(/\D/g, '')); }}>Nouvelle demande</button>
+            </>
           ) : null}
         </div>
       </div>

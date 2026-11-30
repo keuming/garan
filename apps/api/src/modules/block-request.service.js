@@ -137,7 +137,7 @@ export function blockRequestText(r) {
     "DEMANDE DE BLOCAGE D'UN TÉLÉPHONE VOLÉ (PAR IMEI)",
     '',
     'À : Opérateurs mobiles (Orange CI, MTN CI, Moov Africa) et ARTCI',
-    'De : gaRAN — registre IMEI (ORZAYAH SERVICES)',
+    'De : gaRAN — registre IMEI (COMPAGNIE DES SERVICES NUMÉRIQUES — CSN-SOLUTIONS)',
     `Date : ${today}`,
     `Référence gaRAN : ${r.id}`,
     '',
@@ -154,6 +154,100 @@ export function blockRequestText(r) {
     "Objet : l'appareil ci-dessus est déclaré volé/perdu et enregistré comme tel dans le registre gaRAN.",
     "Nous sollicitons son blocage réseau par IMEI (EIR) afin d'empêcher toute réutilisation sur les réseaux mobiles.",
     '',
-    'gaRAN — ORZAYAH SERVICES'
+    'gaRAN — COMPAGNIE DES SERVICES NUMÉRIQUES (CSN-SOLUTIONS)'
+  ].join('\n');
+}
+
+/** Destinataires e-mail du dossier judiciaire (Police, Parquet) ; repli sur OPS_EMAIL. */
+export function authorityRecipients(target) {
+  const police = (config.POLICE_EMAIL || '').trim();
+  const parquet = (config.PARQUET_EMAIL || '').trim();
+  const ops = (config.OPS_EMAIL || '').trim();
+  let list;
+  if (target === 'police') list = [police];
+  else if (target === 'parquet') list = [parquet];
+  else list = [police, parquet];
+  list = list.filter(Boolean);
+  if (!list.length && ops) list = [ops];
+  return [...new Set(list)];
+}
+
+/**
+ * Rassemble le dossier judiciaire d'un appareil volé : demande de blocage, signalement,
+ * propriétaire certifié (registre), preuve de propriété, données opérateur (sous réquisition)
+ * et chronologie. Sert la page imprimable du back-office et la transmission aux autorités.
+ */
+export async function buildDossier(client, id) {
+  const c = client ?? { query };
+  const br = (await c.query('SELECT * FROM block_requests WHERE id = $1', [id])).rows[0];
+  if (!br) return null;
+  const tr = br.theft_report_id
+    ? (await c.query('SELECT * FROM theft_reports WHERE id = $1', [br.theft_report_id])).rows[0]
+    : (br.device_id
+        ? (await c.query("SELECT * FROM theft_reports WHERE device_id = $1 ORDER BY created_at DESC LIMIT 1", [br.device_id])).rows[0]
+        : null);
+  let owner = null;
+  if (br.device_id) {
+    owner = (await c.query(
+      `SELECT r.id AS registration_id, r.acquired_at, r.account_email,
+              cs.full_name, cs.phone, cs.email,
+              COALESCE(b.name, d.brand_label) AS brand, COALESCE(m.name, d.model_label) AS model
+         FROM device_registrations r
+         JOIN consumers cs ON cs.id = r.consumer_id
+         JOIN devices d ON d.id = r.device_id
+         LEFT JOIN brands b ON b.id = d.brand_id
+         LEFT JOIN models m ON m.id = d.model_id
+        WHERE r.device_id = $1
+        ORDER BY (r.status = 'active') DESC, r.acquired_at DESC
+        LIMIT 1`,
+      [br.device_id]
+    )).rows[0] || null;
+  }
+  return { block: br, theft: tr || null, owner };
+}
+
+/** Version texte du dossier judiciaire, pour transmission e-mail aux autorités. */
+export function dossierText(d) {
+  const br = d.block;
+  const o = d.owner || {};
+  const tr = d.theft || {};
+  const L = (k, v) => `  - ${k} : ${v ?? '—'}`;
+  return [
+    'DOSSIER DE RÉQUISITION — APPAREIL MOBILE VOLÉ',
+    'Émetteur : gaRAN — COMPAGNIE DES SERVICES NUMÉRIQUES (CSN-SOLUTIONS)',
+    `Référence gaRAN : ${br.id}`,
+    `Date : ${new Date().toISOString().slice(0, 10)}`,
+    '',
+    'APPAREIL',
+    L('IMEI 1', br.imei),
+    L('IMEI 2', br.imei2 || '—'),
+    L('Marque / Modèle', [o.brand, o.model].filter(Boolean).join(' ') || [br.brand_label, br.model_label].filter(Boolean).join(' ') || 'non précisé'),
+    '',
+    'PROPRIÉTAIRE CERTIFIÉ (registre gaRAN)',
+    L('Nom', o.full_name || br.owner_name),
+    L('Téléphone', o.phone || br.owner_phone),
+    L('E-mail', o.email || '—'),
+    L('Certificat de propriété n°', o.registration_id || '—'),
+    L('Appareil lié depuis le', o.acquired_at ? new Date(o.acquired_at).toISOString().slice(0, 10) : '—'),
+    '',
+    'DÉCLARATION DE VOL',
+    L('Type', tr.kind === 'lost' ? 'Perte' : 'Vol'),
+    L('N° de plainte', tr.police_report_number || br.police_report_number || 'non fourni'),
+    L('Déclarant', tr.reporter_name || '—'),
+    L('Pièce d’identité', tr.id_doc_type ? `${tr.id_doc_type} ${tr.id_doc_number}` : '—'),
+    L('Circonstances', tr.description || '—'),
+    '',
+    'RÉQUISITION',
+    L('Référence de réquisition', br.requisition_ref || 'EN ATTENTE'),
+    L('Autorité', br.requisition_authority || '—'),
+    L('Date', br.requisition_at ? new Date(br.requisition_at).toISOString().slice(0, 10) : '—'),
+    '',
+    'DONNÉES OPÉRATEUR (communiquées sous réquisition)',
+    L('Nouveau numéro (SIM)', br.new_sim_msisdn || '—'),
+    L('Localisation', br.new_sim_location || '—'),
+    L('Opérateur', br.operator || '—'),
+    '',
+    'Objet : interpellation de l’auteur et restitution de l’appareil à son propriétaire certifié.',
+    'Toute donnée ci-dessus est communiquée dans le strict cadre légal, sous réquisition judiciaire.'
   ].join('\n');
 }

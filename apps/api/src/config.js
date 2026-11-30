@@ -40,6 +40,9 @@ const schema = z
     OPERATOR_MTN_EMAIL: z.string().default(''),
     OPERATOR_MOOV_EMAIL: z.string().default(''),
     ARTCI_EMAIL: z.string().default(''),
+    // Destinataires du dossier judiciaire (transmission 1 clic).
+    POLICE_EMAIL: z.string().default(''),
+    PARQUET_EMAIL: z.string().default(''),
     // Au-delà de ce délai sans retour, une demande transmise est « à relancer ».
     BLOCK_FOLLOWUP_DAYS: z.coerce.number().int().min(1).max(60).default(5),
 
