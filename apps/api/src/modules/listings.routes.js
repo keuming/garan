@@ -47,8 +47,10 @@ export function mediaBase(req) {
 
 export function photoUrl(key, req) {
   if (!key) return null;
-  const base = mediaBase(req);
-  return `${base}/api/v1/public/media?key=${encodeURIComponent(key)}`;
+  // Livraison CDN directe si le driver de stockage la propose (Cloudinary), sinon proxy /media.
+  const direct = typeof storage.publicUrl === 'function' ? storage.publicUrl(key) : null;
+  if (direct) return direct;
+  return `${mediaBase(req)}/api/v1/public/media?key=${encodeURIComponent(key)}`;
 }
 
 const SELECT = `

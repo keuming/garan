@@ -57,13 +57,16 @@ const schema = z
     PIN_LOCK_MINUTES: z.coerce.number().int().positive().default(15),
     BCRYPT_ROUNDS: z.coerce.number().int().min(4).max(14).default(10),
 
-    STORAGE_DRIVER: z.enum(['local', 'db', 's3']).default('local'),
+    STORAGE_DRIVER: z.enum(['local', 'db', 's3', 'cloudinary']).default('local'),
     STORAGE_LOCAL_DIR: z.string().default('./storage'),
     S3_BUCKET: z.string().optional(),
     S3_REGION: z.string().default('auto'),
     S3_ENDPOINT: z.string().optional(),
     S3_ACCESS_KEY_ID: z.string().optional(),
     S3_SECRET_ACCESS_KEY: z.string().optional(),
+    CLOUDINARY_CLOUD_NAME: z.string().optional(),
+    CLOUDINARY_API_KEY: z.string().optional(),
+    CLOUDINARY_API_SECRET: z.string().optional(),
     UPLOAD_MAX_MB: z.coerce.number().positive().default(5),
 
     TRUST_PROXY: z.coerce.number().int().min(0).default(1),
@@ -73,6 +76,11 @@ const schema = z
     if (env.STORAGE_DRIVER === 's3') {
       for (const key of ['S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY']) {
         if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} requis avec STORAGE_DRIVER=s3` });
+      }
+    }
+    if (env.STORAGE_DRIVER === 'cloudinary') {
+      for (const key of ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET']) {
+        if (!env[key]) ctx.addIssue({ code: 'custom', path: [key], message: `${key} requis avec STORAGE_DRIVER=cloudinary` });
       }
     }
     if (env.NODE_ENV === 'production' && env.STORAGE_DRIVER === 'local') {
