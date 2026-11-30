@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { config } from '../config.js';
 import { query, withTransaction } from '../db.js';
 import { badRequest } from '../lib/errors.js';
+import { maskPhone } from '../lib/phone.js';
 import { storage } from '../lib/storage.js';
 import { audit } from '../lib/audit.js';
 import { imeiGaranLookup } from './imei-lookup.service.js';
@@ -117,6 +118,29 @@ registryRouter.get(
       [req.v.query.id_doc_type, req.v.query.id_doc_number]
     );
     res.json({ found: Boolean(rows[0]), person: rows[0] ?? null });
+  }
+);
+
+// Le marchand vérifie si le numéro de l'acheteur a déjà un compte usager gaRAN,
+// afin de rattacher le téléphone vendu à ce compte (et non d'en créer un doublon).
+registryRouter.get(
+  '/consumers/lookup',
+  validate({ query: z.object({ phone: zPhone }) }),
+  async (req, res) => {
+    const { rows } = await query(
+      `SELECT c.full_name, c.phone,
+              (SELECT count(*) FROM device_registrations dr
+                 WHERE dr.consumer_id = c.id AND dr.status = 'active') AS devices
+         FROM consumers c
+        WHERE c.phone = $1 AND c.status = 'active'`,
+      [req.v.query.phone]
+    );
+    const c = rows[0];
+    res.json(
+      c
+        ? { found: true, consumer: { full_name: c.full_name, phone_masked: maskPhone(c.phone), devices: Number(c.devices) } }
+        : { found: false, consumer: null }
+    );
   }
 );
 

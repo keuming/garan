@@ -76,6 +76,17 @@ export default function Sale() {
     onSuccess: (r) => { setKnown(r); if (r.found && !person.full_name) setPerson((p) => ({ ...p, full_name: r.person.full_name })); }
   });
 
+  // Compte usager gaRAN rattaché au numéro de l'acheteur (pour lier le téléphone au bon compte).
+  const [garanAccount, setGaranAccount] = useState(null);
+  const garanLookup = useMutation({
+    mutationFn: () => api.get('/consumers/lookup', { phone: person.phone1 }),
+    onSuccess: (r) => { setGaranAccount(r); if (r.found) setGaranOn(true); }
+  });
+  function checkGaranAccount() {
+    const digits = person.phone1.replace(/\D/g, '');
+    if (digits.length >= 8) garanLookup.mutate();
+  }
+
   // Étape 3 — paiement
   const [condition, setCondition] = useState('new');
   const [price, setPrice] = useState('');
@@ -225,7 +236,21 @@ export default function Sale() {
                 </View>
                 {known?.person?.has_id_photos && !(frontKey && backKey) ? <Muted>Photos déjà au dossier : mettez-les à jour si la pièce a changé.</Muted> : null}
                 <Input label="Nom complet" value={person.full_name} onChangeText={(t) => setPerson({ ...person, full_name: t })} autoCapitalize="words" />
-                <Input label="Contact 1" value={person.phone1} onChangeText={(t) => setPerson({ ...person, phone1: t })} keyboardType="phone-pad" />
+                <Input
+                  label="Contact 1"
+                  value={person.phone1}
+                  onChangeText={(t) => { setPerson({ ...person, phone1: t }); setGaranAccount(null); }}
+                  onEndEditing={checkGaranAccount}
+                  keyboardType="phone-pad"
+                  hint="Numéro du compte gaRAN de l’acheteur, s’il en a un."
+                />
+                {garanAccount?.found ? (
+                  <Banner tone="ok" title="Compte gaRAN trouvé">
+                    {garanAccount.consumer.full_name} · {garanAccount.consumer.phone_masked} · {garanAccount.consumer.devices} appareil{garanAccount.consumer.devices > 1 ? 's' : ''}. Le téléphone vendu sera rattaché à ce compte.
+                  </Banner>
+                ) : garanAccount && !garanAccount.found ? (
+                  <Muted>Aucun compte gaRAN sur ce numéro. Vous pourrez en créer un à l’étape Paiement.</Muted>
+                ) : null}
                 <Input label="Contact 2" value={person.phone2} onChangeText={(t) => setPerson({ ...person, phone2: t })} keyboardType="phone-pad" />
                 <Input label="E-mail (facultatif)" value={person.email} onChangeText={(t) => setPerson({ ...person, email: t })} keyboardType="email-address" autoCapitalize="none" />
               </>
@@ -270,24 +295,38 @@ export default function Sale() {
 
           <Card>
             <Muted>Protection gaRAN de l’acheteur</Muted>
+            {garanAccount?.found ? (
+              <Banner tone="ok" title="Compte gaRAN existant">
+                {garanAccount.consumer.full_name} ({garanAccount.consumer.phone_masked}). Le téléphone sera rattaché à ce compte.
+              </Banner>
+            ) : null}
             <Segmented
               value={garanOn ? 'oui' : 'non'}
               onChange={(v) => setGaranOn(v === 'oui')}
-              options={[{ value: 'non', label: 'Non' }, { value: 'oui', label: `Activer (${fcfa(1125)})` }]}
+              options={[
+                { value: 'non', label: 'Non' },
+                { value: 'oui', label: `${garanAccount?.found ? 'Rattacher' : 'Activer'} (${fcfa(1125)})` }
+              ]}
             />
             {garanOn ? (
               <>
                 <Muted style={{ marginTop: 6 }}>
-                  L’acheteur reçoit un compte gaRAN : téléphone protégé, déclaration de vol et certificat. Frais encaissés : {fcfa(1125)} (mise en service 1 000 + 1er mois 125).
+                  {garanAccount?.found
+                    ? `Ce téléphone est ajouté au compte gaRAN de l’acheteur et protégé 1 mois. Frais encaissés : ${fcfa(1125)} (mise en service 1 000 + 1er mois 125, par appareil).`
+                    : `L’acheteur reçoit un compte gaRAN : téléphone protégé, déclaration de vol et certificat. Frais encaissés : ${fcfa(1125)} (mise en service 1 000 + 1er mois 125).`}
                 </Muted>
-                <Input
-                  label="Code PIN gaRAN de l’acheteur (4 chiffres)"
-                  value={garanPin}
-                  onChangeText={(t) => setGaranPin(t.replace(/\D/g, '').slice(0, 4))}
-                  keyboardType="number-pad"
-                  placeholder="Choisi par l’acheteur"
-                />
-                <Muted>S’il a déjà un compte gaRAN avec ce numéro, laissez vide.</Muted>
+                {garanAccount?.found ? null : (
+                  <>
+                    <Input
+                      label="Code PIN gaRAN de l’acheteur (4 chiffres)"
+                      value={garanPin}
+                      onChangeText={(t) => setGaranPin(t.replace(/\D/g, '').slice(0, 4))}
+                      keyboardType="number-pad"
+                      placeholder="Choisi par l’acheteur"
+                    />
+                    <Muted>S’il a déjà un compte gaRAN avec ce numéro, laissez vide.</Muted>
+                  </>
+                )}
               </>
             ) : null}
           </Card>
