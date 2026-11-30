@@ -57,6 +57,11 @@ export function ConsumerDetail() {
     mutationFn: (status) => api.patch(`/admin/consumers/${id}`, { status }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['consumer', id] })
   });
+  const [attachImei, setAttachImei] = useState('');
+  const attach = useMutation({
+    mutationFn: (imei) => api.post(`/admin/consumers/${id}/devices`, { imei }),
+    onSuccess: () => { setAttachImei(''); qc.invalidateQueries({ queryKey: ['consumer', id] }); }
+  });
 
   if (isLoading) return <div className="empty">Chargement…</div>;
   if (error) return <ErrorBox error={error} />;
@@ -80,6 +85,32 @@ export function ConsumerDetail() {
 
       <div className="card">
         <h2>Téléphones enregistrés ({c.devices.length})</h2>
+        {can('superadmin', 'admin') ? (
+          <div style={{ border: '1px dashed var(--line)', borderRadius: 10, padding: 12, marginBottom: 12 }}>
+            <strong className="small">Rattacher un appareil à ce compte</strong>
+            <p className="muted small" style={{ margin: '4px 0 8px' }}>
+              Pour un téléphone déjà vendu mais non lié (ou lié à un mauvais compte). Saisissez l’IMEI : l’appareil est détaché de son détenteur actuel et rattaché à {c.full_name}.
+            </p>
+            <form
+              style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}
+              onSubmit={(e) => { e.preventDefault(); if (/^\d{15}$/.test(attachImei)) attach.mutate(attachImei); }}
+            >
+              <input
+                className="input mono"
+                style={{ flex: '1 1 220px' }}
+                inputMode="numeric"
+                maxLength={15}
+                placeholder="IMEI (15 chiffres)"
+                value={attachImei}
+                onChange={(e) => setAttachImei(e.target.value.replace(/\D/g, '').slice(0, 15))}
+              />
+              <button className="btn" type="submit" disabled={!/^\d{15}$/.test(attachImei) || attach.isPending}>
+                {attach.isPending ? 'Rattachement…' : 'Rattacher'}
+              </button>
+            </form>
+            <ErrorBox error={attach.error} />
+          </div>
+        ) : null}
         {c.devices.length === 0 ? <div className="empty">Aucun téléphone enregistré</div> : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             {c.devices.map((d) => (

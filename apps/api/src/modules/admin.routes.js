@@ -683,6 +683,62 @@ adminRouter.patch(
   }
 );
 
+// Rattacher un appareil (par IMEI) au compte d'un usager — rattrapage des ventes
+// où le téléphone n'a pas été lié au bon compte (vente sans gaRAN, ou doublon créé
+// avec un mauvais numéro). Réaffecte la propriété et crée un enregistrement actif.
+adminRouter.post(
+  '/consumers/:id/devices',
+  requireAdmin(...STAFF),
+  validate({ params: z.object({ id: zUuid }), body: z.object({ imei: zImei }) }),
+  async (req, res) => {
+    const consumerId = req.v.params.id;
+    const result = await withTransaction(async (c) => {
+      const cons = (await c.query(`SELECT id, email, status FROM consumers WHERE id = $1`, [consumerId])).rows[0];
+      if (!cons) throw notFound('Usager introuvable');
+      if (cons.status !== 'active') throw conflict('CONSUMER_DISABLED', 'Ce compte usager est désactivé.');
+
+      const device = (await c.query(
+        `SELECT id, status, owner_type, owner_consumer_id FROM devices WHERE imei1 = $1 OR imei2 = $1 FOR UPDATE`,
+        [req.v.body.imei]
+      )).rows[0];
+      if (!device) throw notFound('Aucun appareil avec cet IMEI dans le registre. Le marchand doit d’abord enregistrer la vente.');
+      if (['stolen', 'lost', 'blocked'].includes(device.status)) {
+        throw conflict('DEVICE_REPORTED', 'Appareil signalé volé/perdu : utilisez la procédure de restitution, pas le rattachement.');
+      }
+      if (device.owner_type === 'consumer' && device.owner_consumer_id === consumerId) {
+        throw conflict('ALREADY_MINE', 'Cet appareil est déjà rattaché à ce compte usager.');
+      }
+
+      // Détache l'appareil de son détenteur actuel (ancien compte / doublon) le cas échéant.
+      await c.query(
+        `UPDATE device_registrations SET status = 'released', released_at = now()
+         WHERE device_id = $1 AND status = 'active'`,
+        [device.id]
+      );
+      await c.query(
+        `UPDATE devices SET owner_type = 'consumer', owner_consumer_id = $2, owner_shop_id = NULL, owner_person_id = NULL WHERE id = $1`,
+        [device.id, consumerId]
+      );
+
+      // Reprend marchand / prix depuis la dernière vente connue de cet appareil.
+      const lastSale = (await c.query(
+        `SELECT s.name AS merchant_name, t.price FROM transactions t LEFT JOIN shops s ON s.id = t.shop_id
+         WHERE t.device_id = $1 AND t.type = 'sale' ORDER BY t.occurred_at DESC LIMIT 1`,
+        [device.id]
+      )).rows[0] ?? {};
+
+      const reg = await c.query(
+        `INSERT INTO device_registrations (device_id, consumer_id, purchase_price, merchant_name, account_email, acquisition)
+         VALUES ($1, $2, $3, $4, $5, 'old') RETURNING id`,
+        [device.id, consumerId, lastSale.price ?? null, lastSale.merchant_name ?? null, cons.email ?? null]
+      );
+      return reg.rows[0].id;
+    });
+    await audit(req, 'admin.consumer_device_attached', { entity: 'device_registration', entityId: result, meta: { imei: req.v.body.imei, consumer_id: consumerId } });
+    res.status(201).json({ registration_id: result });
+  }
+);
+
 /* --------------------------- Déclarations de vol --------------------------- */
 
 adminRouter.get(

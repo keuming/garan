@@ -23,20 +23,31 @@ export function IdPhotoField({ label, uploadedKey, onUploaded, uploader = api.up
       setError('Autorisation refusée');
       return;
     }
-    const opts = { mediaTypes: ['images'], quality: 0.8, allowsEditing: true };
+    // base64 demandé directement au sélecteur : fiable sur toutes les plateformes,
+    // même si le redimensionnement (ci-dessous) n'est pas disponible.
+    const opts = { mediaTypes: ['images'], quality: 0.6, allowsEditing: true, base64: true };
     const res = fromLibrary ? await ImagePicker.launchImageLibraryAsync(opts) : await ImagePicker.launchCameraAsync(opts);
     if (res.canceled || !res.assets?.[0]) return;
     setBusy(true);
     try {
       const asset = res.assets[0];
-      const resize = asset.width > 1600 ? [{ resize: { width: 1600 } }] : [];
-      const small = await manipulateAsync(asset.uri, resize, { compress: 0.7, format: SaveFormat.JPEG, base64: true });
-      // Web/PWA : on envoie le base64 (Blob fiable) ; natif : l'URI.
-      const key = await uploader(small.base64 ? { base64: small.base64, uri: small.uri } : small.uri);
-      setUri(small.uri);
+      let out = { uri: asset.uri, base64: asset.base64 || null };
+      // Réduction facultative et défensive : si l'outil de redimensionnement est
+      // indisponible dans cette version d'Expo, on garde l'image d'origine du sélecteur.
+      try {
+        if (asset.width > 1600 && typeof manipulateAsync === 'function') {
+          const small = await manipulateAsync(asset.uri, [{ resize: { width: 1600 } }], { compress: 0.7, format: SaveFormat.JPEG, base64: true });
+          out = { uri: small.uri, base64: small.base64 || out.base64 };
+        }
+      } catch {
+        // on conserve l'image d'origine (asset)
+      }
+      // base64 si disponible (web + natif fiables) ; sinon l'URI (envoi multipart natif).
+      const key = await uploader(out.base64 ? { base64: out.base64, uri: out.uri } : out.uri);
+      setUri(out.uri);
       onUploaded(key);
     } catch (e) {
-      setError(e.message ?? 'Échec de l’envoi de la photo');
+      setError(e?.message ?? 'Échec de l’envoi de la photo');
     } finally {
       setBusy(false);
     }

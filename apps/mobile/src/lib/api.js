@@ -135,14 +135,17 @@ function blobToBase64(blob) {
 async function uploadTo(path, input) {
   const base64 = input && typeof input === 'object' ? input.base64 : null;
   const uri = typeof input === 'string' ? input : input?.uri;
+  // Base64 disponible : envoi JSON direct, fiable sur toutes les plateformes.
+  if (base64) {
+    const { key } = await request(path, { method: 'POST', body: { data_base64: base64 } });
+    return key;
+  }
   if (Platform.OS === 'web') {
-    let b64 = base64;
-    if (!b64) {
-      try {
-        b64 = await blobToBase64(await (await fetch(uri)).blob());
-      } catch {
-        throw new ApiError(0, 'IMAGE', 'Impossible de lire l’image sélectionnée. Reprenez la photo et réessayez.');
-      }
+    let b64 = null;
+    try {
+      b64 = await blobToBase64(await (await fetch(uri)).blob());
+    } catch {
+      throw new ApiError(0, 'IMAGE', 'Impossible de lire l’image sélectionnée. Reprenez la photo et réessayez.');
     }
     const { key } = await request(path, { method: 'POST', body: { data_base64: b64 } });
     return key;
