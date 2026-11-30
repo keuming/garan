@@ -189,7 +189,7 @@ publicRouter.get(
         description: r.description,
         price: Number(r.price),
         quantity: r.quantity,
-        photo_url: photoUrl(r.photo_key)
+        photo_url: photoUrl(r.photo_key, req)
       }))
     });
   }

@@ -31,8 +31,24 @@ function sniff(buf) {
   return null;
 }
 
-export function photoUrl(key) {
-  return key ? `${config.API_PUBLIC_URL.replace(/\/$/, '')}/api/v1/public/media?key=${encodeURIComponent(key)}` : null;
+/**
+ * Base absolue des URL de média. On dérive l'hôte de la requête (toujours correct, y compris
+ * derrière le proxy Vercel de la vitrine), et on n'utilise API_PUBLIC_URL que s'il est explicitement
+ * configuré sur un vrai domaine (jamais localhost). Évite les URL d'images cassées en production
+ * quand API_PUBLIC_URL n'a pas été renseigné.
+ */
+export function mediaBase(req) {
+  const cfg = (config.API_PUBLIC_URL || '').replace(/\/$/, '');
+  if (cfg && !/localhost|127\.0\.0\.1/i.test(cfg)) return cfg;
+  const proto = String(req?.headers?.['x-forwarded-proto'] || req?.protocol || 'https').split(',')[0].trim();
+  const host = req?.headers?.['x-forwarded-host'] || req?.headers?.host;
+  return host ? `${proto}://${host}` : cfg;
+}
+
+export function photoUrl(key, req) {
+  if (!key) return null;
+  const base = mediaBase(req);
+  return `${base}/api/v1/public/media?key=${encodeURIComponent(key)}`;
 }
 
 const SELECT = `
@@ -40,7 +56,7 @@ const SELECT = `
   l.photo_key, l.price, l.quantity, l.status, l.created_at,
   COALESCE(b.name, l.brand_label) AS brand, COALESCE(m.name, l.model_label) AS model, s.name AS shop_name`;
 
-const shape = (r) => ({
+const shape = (r, req) => ({
   id: r.id,
   shop_id: r.shop_id,
   shop_name: r.shop_name,
@@ -54,7 +70,7 @@ const shape = (r) => ({
   quantity: r.quantity,
   status: r.status,
   photo_key: r.photo_key,
-  photo_url: photoUrl(r.photo_key),
+  photo_url: photoUrl(r.photo_key, req),
   created_at: r.created_at
 });
 
@@ -86,7 +102,7 @@ listingsRouter.get(
        ORDER BY l.created_at DESC`,
       params
     );
-    res.json({ items: rows.map(shape) });
+    res.json({ items: rows.map((r) => shape(r, req)) });
   }
 );
 
@@ -113,7 +129,7 @@ listingsRouter.post('/photo', requireActiveSubscription, (req, res, next) => { r
   const now = new Date();
   const key = `listings/${req.auth.orgId}/${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}/${crypto.randomUUID()}.jpg`;
   await storage.put(key, buffer, 'image/jpeg');
-  res.status(201).json({ key, photo_url: photoUrl(key) });
+  res.status(201).json({ key, photo_url: photoUrl(key, req) });
 });
 
 /* ------------------------------ Création ------------------------------ */
@@ -169,7 +185,7 @@ listingsRouter.post('/', requireActiveSubscription, validate({ body: zCreate }),
     `SELECT ${SELECT} FROM listings l LEFT JOIN brands b ON b.id=l.brand_id LEFT JOIN models m ON m.id=l.model_id JOIN shops s ON s.id=l.shop_id WHERE l.id=$1`,
     [rows[0].id]
   );
-  res.status(201).json(shape(full[0]));
+  res.status(201).json(shape(full[0], req));
 });
 
 /* ----------------------------- Mise à jour ---------------------------- */
@@ -199,7 +215,7 @@ listingsRouter.patch('/:id', requireActiveSubscription, validate({ params: z.obj
     `SELECT ${SELECT} FROM listings l LEFT JOIN brands b ON b.id=l.brand_id LEFT JOIN models m ON m.id=l.model_id JOIN shops s ON s.id=l.shop_id WHERE l.id=$1`,
     [req.v.params.id]
   );
-  res.json(shape(rows[0]));
+  res.json(shape(rows[0], req));
 });
 
 /* ------------------------------ Suppression --------------------------- */
