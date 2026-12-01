@@ -197,14 +197,36 @@ const zPatch = z.object({
   photo_key: z.string().max(200).optional().nullable(),
   price: z.coerce.number().int().min(0).optional(),
   quantity: z.coerce.number().int().min(0).optional(),
-  status: z.enum(['active', 'hidden']).optional()
+  status: z.enum(['active', 'hidden']).optional(),
+  brand_id: z.string().uuid().optional().nullable(),
+  brand_label: z.string().trim().max(80).optional().nullable(),
+  model_id: z.string().uuid().optional().nullable(),
+  model_label: z.string().trim().max(80).optional().nullable()
 });
 
 listingsRouter.patch('/:id', requireActiveSubscription, validate({ params: z.object({ id: z.string().uuid() }), body: zPatch }), async (req, res) => {
   requireOwnerRole(req);
   const b = req.v.body;
   if (b.photo_key && !b.photo_key.startsWith(`listings/${req.auth.orgId}/`)) throw badRequest('INVALID_PHOTO', 'Photo invalide');
-  const fields = Object.entries(b).filter(([, v]) => v !== undefined);
+
+  // Champs simples
+  const cols = {};
+  for (const k of ['description', 'photo_key', 'price', 'quantity', 'status']) {
+    if (b[k] !== undefined) cols[k] = b[k];
+  }
+  // Changement de marque / modèle → on recalcule le nom (titre) et les colonnes dérivées.
+  if (['brand_id', 'brand_label', 'model_id', 'model_label'].some((k) => b[k] !== undefined)) {
+    const freeBrand = !b.brand_id;
+    const brandLabel = b.brand_label && b.brand_label.trim() ? b.brand_label.trim() : null;
+    const { title } = await resolveModel(b.brand_id, b.model_id, b.model_label, b.brand_label);
+    cols.brand_id = freeBrand ? null : b.brand_id;
+    cols.brand_label = freeBrand ? brandLabel : null;
+    cols.model_id = !freeBrand && b.model_id ? b.model_id : null;
+    cols.model_label = !freeBrand && b.model_id ? null : (b.model_label ?? null);
+    cols.title = title;
+  }
+
+  const fields = Object.entries(cols);
   if (!fields.length) throw badRequest('NOTHING_TO_UPDATE', 'Aucune modification');
   const set = fields.map(([k], i) => `${k} = $${i + 3}`).join(', ');
   const { rowCount } = await query(

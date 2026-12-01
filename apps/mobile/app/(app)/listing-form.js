@@ -29,19 +29,27 @@ export default function ListingForm() {
       photo_key: current.photo_key ?? null,
       status: current.status ?? 'active'
     });
+    setDevice({ brand_id: current.brand_id ?? undefined, model_id: current.model_id ?? undefined, model_label: current.model_label ?? undefined });
     setHydrated(true);
   }
 
   const save = useMutation({
     mutationFn: () => {
       if (editing) {
-        return api.patch(`/org/listings/${id}`, {
+        const body = {
           description: f.description || null,
           price: Number(f.price || 0),
           quantity: Number(f.quantity || 0),
           photo_key: f.photo_key || null,
           status: f.status
-        });
+        };
+        // Changement de marque / modèle (uniquement si une marque du catalogue est choisie).
+        if (device.brand_id) {
+          body.brand_id = device.brand_id;
+          body.model_id = device.model_id || undefined;
+          body.model_label = device.model_label || undefined;
+        }
+        return api.patch(`/org/listings/${id}`, body);
       }
       return api.post('/org/listings', {
         brand_id: device.brand_id,
@@ -74,7 +82,10 @@ export default function ListingForm() {
     ]);
   }
 
-  const modelOk = editing || (device.brand_id && (device.model_id || (device.model_label && device.model_label.trim())));
+  // Marque+modèle valides ; en édition, on autorise aussi un article sans marque du catalogue
+  // (ancien article « marque libre ») pour ne pas bloquer une simple modif de prix/photo.
+  const brandModelValid = device.brand_id && (device.model_id || (device.model_label && device.model_label.trim()));
+  const modelOk = editing ? (!device.brand_id || brandModelValid) : brandModelValid;
   const canSave = modelOk && f.price !== '' && f.quantity !== '' && !save.isPending;
 
   if (editing && list.isLoading) return <Screen><Loading /></Screen>;
@@ -86,12 +97,11 @@ export default function ListingForm() {
         {editing ? (current?.title ?? 'Modifier l’article') : 'Nouvel article'}
       </Title>
 
-      {!editing ? (
-        <Card>
-          <Muted>Article (modèle du catalogue)</Muted>
-          <BrandModelPicker value={device} onChange={setDevice} />
-        </Card>
-      ) : null}
+      <Card>
+        <Muted>{editing ? 'Marque et modèle' : 'Article (modèle du catalogue)'}</Muted>
+        <BrandModelPicker value={device} onChange={setDevice} />
+        {editing ? <Muted>Changer la marque ou le modèle met à jour le nom de l’article sur la vitrine.</Muted> : null}
+      </Card>
 
       <Card>
         <Muted>Photo de l’article</Muted>
@@ -121,7 +131,7 @@ export default function ListingForm() {
       </Card>
 
       <ErrorBanner error={save.error} />
-      {!modelOk && !editing ? <Banner tone="info">Choisissez la marque et le modèle de l’article.</Banner> : null}
+      {!modelOk ? <Banner tone="info">Choisissez la marque et le modèle de l’article.</Banner> : null}
       <Button title={editing ? 'Enregistrer' : 'Ajouter à la vitrine'} onPress={() => save.mutate()} loading={save.isPending} disabled={!canSave} />
       {editing ? <Button title="Supprimer l’article" variant="danger" onPress={confirmRemove} loading={remove.isPending} /> : null}
     </Screen>
