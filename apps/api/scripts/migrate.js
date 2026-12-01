@@ -9,7 +9,21 @@ import pg from 'pg';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'migrations');
 const ssl = (process.env.DATABASE_SSL ?? 'true') === 'true' ? { rejectUnauthorized: false } : false;
-const client = new pg.Client({ connectionString: process.env.DATABASE_URL, ssl });
+
+// Le mode SSL est piloté par l'option `ssl` ci-dessus : on retire `sslmode`/`ssl`
+// de l'URL pour éviter l'avertissement pg (changement de sémantique en v9).
+function cleanDbUrl(url) {
+  try {
+    const u = new URL(url);
+    u.searchParams.delete('sslmode');
+    u.searchParams.delete('ssl');
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+const client = new pg.Client({ connectionString: cleanDbUrl(process.env.DATABASE_URL), ssl });
 
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL manquant');
