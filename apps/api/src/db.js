@@ -7,8 +7,22 @@ pg.types.setTypeParser(20, (v) => (v === null ? null : Number(v)));
 // NUMERIC -> Number (agrégats)
 pg.types.setTypeParser(1700, (v) => (v === null ? null : Number(v)));
 
+// Le mode SSL est piloté par l'option `ssl` ci-dessous. On retire `sslmode`/`ssl`
+// de l'URL pour lever l'ambiguïté signalée par pg (changement de sémantique en pg v9)
+// sans changer le comportement réel de la connexion.
+function cleanDbUrl(url) {
+  try {
+    const u = new URL(url);
+    u.searchParams.delete('sslmode');
+    u.searchParams.delete('ssl');
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
 export const pool = new pg.Pool({
-  connectionString: config.DATABASE_URL,
+  connectionString: cleanDbUrl(config.DATABASE_URL),
   ssl: config.DATABASE_SSL ? { rejectUnauthorized: false } : false,
   max: config.DATABASE_POOL_MAX,
   idleTimeoutMillis: 30_000,
